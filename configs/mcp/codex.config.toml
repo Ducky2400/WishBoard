@@ -1,0 +1,10 @@
+# Codex CLI —— 复制到 ~/.codex/config.toml（或项目级配置）
+# 官方 lceda-pro MCP 是 AI 的手脚；wishboard 是旁路侧车（遥测 / 检查点 / QA）
+
+[mcp_servers.lceda-pro]
+command = "lceda-pro"
+args = ["--mcp", "stdio"]
+
+[mcp_servers.wishboard]
+command = "wishboard"
+args = ["--mcp", "stdio"]

@@ -1,0 +1,15 @@
+{
+  "id": "01_normal_e2e",
+  "type": "normal_e2e",
+  "title": "正常全链路：一句话到可下单",
+  "prompt": "做一块 Type-C 供电的 ESP32-C3 温湿度计，带 OLED 屏，40×30mm 内，成本 30 元内",
+  "expect": {
+    "grade": "A",
+    "erc_errors": 0,
+    "drc_errors": 0,
+    "must_export": ["gerber", "bom", "cpl", "report"],
+    "order_checklist": true,
+    "board_bringup": "hero_board_lit"
+  },
+  "replay": {"available": false, "transcript": "transcript/run.jsonl"}
+}

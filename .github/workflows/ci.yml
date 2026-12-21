@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          if [ -f pyproject.toml ]; then
+            python -m pip install --upgrade pip
+            python -m pip install -e ".[dev]"
+          else
+            echo "pyproject.toml not present yet — skipping install"
+          fi
+
+      - name: Unit tests
+        run: |
+          if [ -f pyproject.toml ]; then
+            pytest -q
+          else
+            echo "no tests yet — skipping"
+          fi
+
+      - name: Replay test cases (no API key needed)
+        run: |
+          if [ -f scripts/run_cases.sh ]; then
+            bash scripts/run_cases.sh --replay
+          else
+            echo "cases runner not present yet — skipping"
+          fi
+
+  repo-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Required files present
+        run: |
+          test -f README.md
+          test -f LICENSE
+          test -f skill/SKILL.md
+          test -f docs/architecture.md
+          echo "required files OK"
+
+      - name: Competition hashtag kept in README
+        run: |
+          grep -q "#嘉立创EDA AI生态热身赛" README.md
+          echo "hashtag OK"

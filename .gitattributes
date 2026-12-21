@@ -1,0 +1,29 @@
+* text=auto eol=lf
+
+# 嘉立创 EDA 专业版纯文本工程记录（LF 行尾是格式要求）
+*.esch2 text eol=lf
+*.epcb2 text eol=lf
+*.epan2 text eol=lf
+*.ecfg  text eol=lf
+*.evar  text eol=lf
+*.eprj3 text eol=lf
+
+# 文本
+*.md   text eol=lf
+*.json text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.ps1  text eol=crlf
+
+# 二进制
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.step  binary
+*.stp   binary
+*.stl   binary
+*.xlsx  binary
+*.pdf   binary
+*.zip   binary

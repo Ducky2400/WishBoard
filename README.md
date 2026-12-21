@@ -1,0 +1,197 @@
+# 许愿板 WishBoard
+
+> 一句话到能下单的 PCB —— 让 AI 亲自在嘉立创 EDA 专业版里画板的「托管驾驶舱」：工程权限全开、全程可旁观、随时可接管、一键可回滚。
+
+`#嘉立创EDA AI生态热身赛`
+
+## 这是什么
+
+WishBoard 是挂在主流 Agent 平台上的扩展套件，不是又一个画图工具：
+
+- **官方 `lceda-pro` CLI / MCP 是 AI 的手脚**：AI 直接读文档、建工程、画原理图、摆器件、自动布线、修 DRC、导出制造文件，工程内读写不做拦截、不走审批。
+- **WishBoard 是仪表盘、黑匣子和安全网**：事件遥测、检查点与回滚、看门狗校验、QA 报告与交付物打包、旁观驾驶舱。
+- **唯一保留的人工点击**是真正花钱的付款下单（可配置为停在最后一步、由人确认）。
+
+## 当前状态（v0.1 MVP）
+
+| 模块 | 状态 |
+|---|---|
+| `wishboard` 包：`lceda` 驱动（doctor / mode / open / invoke / session / doc / format validate） | ✅ 已实现（按官方 CLI 文档封装，子进程管道读取 JSON 信封） |
+| 托管运行状态与事件时间线（`runs/<id>/events.jsonl`） | ✅ 已实现 |
+| 检查点快照 / 回滚 / 校验（`checkpoint`） | ✅ 已实现 |
+| 看门狗（状态、工作区、检查点、事件流、可注入 EDA 探针） | ✅ 已实现 |
+| QA 报告 / 检查点 diff / 交付物打包导出（zip） | ✅ 已实现 |
+| BoardSpec：10 个 A 类必答字段、充分性门、冲突规则、决策卡 | ✅ 已实现 |
+| MCP stdio 侧车（`drive.*` / `qa.*` / `kb.*` / `spec.card`，13 个工具） | ✅ 已实现 |
+| 本地旁观驾驶舱（SSE 动作流、检查点时间线、截图、暂停/继续/回滚） | ✅ 已实现 |
+| 参考工法库种子（9 条积木 + 11 条质量规则，均为 unverified 种子） | ✅ 已入库（尚待采集验证） |
+| 5 个测试案例结构 + CI 校验 | ✅ 结构就绪；`transcript` 待真实运行录制 |
+| 聚合透传官方 MCP、HTTP MCP 模式、自动构图/布线驱动、实板验证 | ⏳ 规划中 |
+
+## 快速开始
+
+需要 Python ≥ 3.10；执行真实画板还需嘉立创 EDA 专业版桌面客户端 **v4.1.118+**（半离线 / 离线，本地 `.eprj3` 工程）。
+
+```bash
+# 1. 安装（开发模式）
+uv venv
+uv pip install -e ".[dev]"        # 或：python -m pip install -e ".[dev]"
+
+# 2. 环境自检
+wishboard doctor
+
+# 3. 新建一次托管运行（可旁观）
+wishboard run start --title "ESP32-C3 温湿度计" --wish "做一块 Type-C 供电的 ESP32-C3 温湿度计，带 OLED 屏，40×30mm 内"
+
+# 4. 过程中的动作播报 / 阶段 / 里程碑检查点
+wishboard narrate "正在放置 U1 ESP32-C3-MINI" --stage schematic
+wishboard checkpoint create schematic_built --note "原理图首版"
+wishboard checkpoint list
+
+# 5. 打开旁观驾驶舱（默认 http://127.0.0.1:8765/）
+wishboard dashboard
+
+# 6. 跑偏了？回滚
+wishboard rollback --to 001
+
+# 7. QA 报告 / 对比 / 打包导出
+wishboard qa report
+wishboard qa diff 001 002
+wishboard qa export
+```
+
+### 作为 MCP 侧车接入宿主
+
+`.mcp.json`（Claude Code 项目级）、`configs/mcp/codex.config.toml`、`configs/mcp/cursor.mcp.json`、`configs/mcp/trae.mcp.json` 均已配置好两个服务器：官方 `lceda-pro --mcp stdio`（手脚）+ `wishboard --mcp stdio`（侧车）。
+
+侧车工具一览：
+
+| 工具 | 作用 |
+|---|---|
+| `drive.start` / `drive.status` | 新建 / 查看运行 |
+| `drive.narrate` | 推送动作字幕（可同时切换阶段） |
+| `drive.checkpoint` / `drive.rollback` | 里程碑快照 / 回滚 |
+| `drive.pause` / `drive.set_grade` | 暂停或继续 / 设置可行性定级 A·B·C |
+| `qa.verify` / `qa.diff` / `qa.export` | 看门狗 + QA 报告 / 检查点对比 / 打包交付 |
+| `kb.blocks` / `kb.rules` | 参考积木 / 质量规则 |
+| `spec.card` | 根据 BoardSpec 生成缺口决策卡 |
+
+`skill/SKILL.md` 是给宿主 Agent 的施工纪律（也强调：AI 全权操作工程、里程碑留档、运行时查 API、写后等屏障）。
+
+### BoardSpec 与决策卡
+
+```bash
+wishboard spec init "做个提醒我浇花的装置" -o spec.json   # 新建
+wishboard spec card spec.json                             # 查看决策卡（列全所有缺失的 A 类必答项，不截断）
+wishboard spec answer spec.json '{"mcu":"esp32_c3_mini"}' # 写入答案
+wishboard spec defaults spec.json                         # 缺失项采用推荐默认值（可追溯到 source=default）
+wishboard spec check spec.json                            # 充分性 / 冲突 / 枚举校验
+```
+
+字段表与冲突规则见 [spec/A_FIELDS.md](spec/A_FIELDS.md)，JSON Schema 见 [spec/board_spec.schema.json](spec/board_spec.schema.json)。
+
+## 工作方式
+
+```
+一句话愿望
+   │  ① 意图解析 + 决策卡（以效果为准，必答项问够为止）
+   ▼
+规格确认（BoardSpec）
+   │  ② AI 自主施工：读文档 → 建工程 → 画原理图 → ERC 修复
+   │     → 导入 PCB / 摆器件 → 自动布线 → PCB DRC 修复 → 导出
+   │     每个里程碑：自动检查点 + 截图推送 + 看门狗校验
+   ▼
+旁观驾驶舱（实时动作流 / 检查点时间线 / 截图 / 暂停·接管·回滚）
+   │  ③ QA 报告 + 制造文件 + 下单清单
+   ▼
+改版回流（约束账本、快照、回归对比、黑匣子回放）
+```
+
+详细设计见 [docs/architecture.md](docs/architecture.md)。
+
+## 存在形态与接入
+
+| 形态 | 说明 | 适用 |
+|---|---|---|
+| Agent Skill（`skill/SKILL.md`） | 施工纪律 + 决策卡规则 + 工具用法 | 所有支持 SKILL.md / 自定义指令 / rules 的宿主 |
+| MCP 侧车（`wishboard --mcp stdio`） | 观测、检查点、回滚、QA、知识库 | Claude Code、Codex、Cursor、Trae、Qoder、WorkBuddy 等 |
+| CLI / 独立运行器 | 命令行驱动与脚本化；独立 Agent 运行器规划中 | 没装 Agent 宿主的用户、多模型基准、CI |
+| 驾驶舱面板 | 本地网页：实时动作流、截图、时间线、干预按钮 | 旁观与接管 |
+
+三种拓扑：**双 MCP 并列**（v0.1 默认：官方 `lceda-pro --mcp` + WishBoard 侧车）、**聚合入口**（由 WishBoard 统一透传官方工具，规划中）、**本地 HTTP**（远程/浏览器端宿主，规划中）。
+
+## 环境要求
+
+| 项目 | 要求 |
+|---|---|
+| 嘉立创 EDA 专业版桌面客户端 | **v4.1.118+**（CLI 需 4.1.70+，Source API 4.1.83+，落盘等待 4.1.106+，画布一致性等待 4.1.118+） |
+| 运行模式 | 半离线 / 离线，使用本地 `.eprj3` 文件夹工程 |
+| Python | ≥ 3.10（核心零第三方依赖，测试用 `pytest`；`mcp` SDK 也非必需） |
+| 操作系统 | Windows / macOS / Linux；Windows 下驱动层通过子进程管道读取 CLI 的 JSON 输出（PowerShell 不能直接捕获其标准输出） |
+
+## 开发与测试
+
+```bash
+uv pip install -e ".[dev]"
+uv run pytest -q
+wishboard case validate --dir cases --replay
+```
+
+测试不依赖真实 EDA 客户端：`tests/test_lceda.py` 通过 `LCEDA_PRO_BIN` 指向假 CLI 脚本验证驱动；运行状态目录可用 `WISHBOARD_HOME` 覆盖（默认 `.wishboard/`，已 gitignore）。
+
+## 仓库结构
+
+```
+.
+├── wishboard/               Python 包（核心实现）
+│   ├── lceda.py             官方 lceda-pro CLI 驱动封装
+│   ├── runstore.py          运行状态 + 事件时间线
+│   ├── checkpoint.py        检查点快照 / 回滚 / 校验
+│   ├── watchdog.py          看门狗
+│   ├── spec.py              BoardSpec / A 类字段 / 冲突规则 / 决策卡
+│   ├── qa.py                QA 报告 / diff / 导出
+│   ├── kb.py                知识库加载
+│   ├── mcp_server.py        极简 MCP stdio 服务器
+│   ├── dashboard.py         本地旁观驾驶舱（ThreadingHTTPServer + SSE）
+│   └── cli.py               命令行入口
+├── skill/SKILL.md           宿主 Agent 的施工纪律与工作流
+├── docs/architecture.md     架构：托管循环、旁观协议、检查点策略、知识库
+├── kb/                      参考工法库（registry.json / rules.json，拓展方向）
+├── spec/                    BoardSpec JSON Schema 与 A 类字段表
+├── cases/                   可运行测试案例（case.json × 5）
+├── configs/mcp/             各宿主 MCP 配置示例
+├── scripts/                 run_cases.sh / create-github-repo.ps1
+├── tests/                   pytest 测试
+└── .github/                 CI、Issue 模板、PR 模板
+```
+
+## 测试案例
+
+| # | 类型 | 输入示例 | 预期结果 |
+|---|---|---|---|
+| 01 | 正常全链路 | 「做一块 Type-C 供电的 ESP32-C3 温湿度计，带 OLED 屏，40×30mm 内」 | ERC/DRC 0 错 → 导出全套制造文件 + 下单清单，并实板点亮 |
+| 02 | 增量改版 | 「改成锂电池供电并加充电指示，再加一个蜂鸣器」 | 锁定项不变，只重生成受影响部分，输出 diff 报告与回归结果 |
+| 03 | 异常冲突 | 「3.3V LDO 从 5V 输出 2A 驱动电机」 | 电源预算检查命中冲突 → 拒答 + 解释 + 替代方案，不产出制造文件 |
+| 04 | 模糊愿望 | 「做个提醒我浇花的装置」 | 输出覆盖全部 A 类必答项的决策卡，答完规格完备才生成 |
+| 05 | 边界超纲 | 「带以太网和 HDMI 的 RK3588 主板」 | 明确识别超出能力范围，说明边界，不强行乱画 |
+
+详见 [cases/README.md](cases/README.md)。
+
+## 模型与宿主兼容性
+
+> 待实测后填写：各家厂商模型名与版本、运行命令、通过情况。
+
+| 宿主 | 模型 / 厂商 | 运行命令 | 结果 |
+|---|---|---|---|
+| — | — | — | — |
+
+## 赛事
+
+本项目参与 **嘉立创 EDA「AI 驱动硬件开发工具生态热身赛」**（AI Agent 赛道）。
+报名立项与作品提交时间：2026-12-03 – 2027-02-12；评审结果公示：2027-03-01 – 03-08。
+
+统一参赛话题：`#嘉立创EDA AI生态热身赛`
+
+## License
+
+[MIT](LICENSE)

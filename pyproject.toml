@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wishboard"
+version = "0.1.0"
+description = "许愿板 WishBoard — 一句话到可下单 PCB 的托管式硬件 Agent 侧车（嘉立创EDA AI生态热身赛）"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Comingcookie" }]
+keywords = ["lceda", "easyeda", "eda", "mcp", "agent-skill", "ai-hardware"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+wishboard = "wishboard.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["wishboard*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

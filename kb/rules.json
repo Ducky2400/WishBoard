@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "note": "板级质量与检查规则（编号供 QA 报告与看门狗引用）。",
+  "rules": [
+    {"id": "Q1", "group": "基础", "title": "工程可打开、运行状态与工作区完整", "check": "state/workspace 有效"},
+    {"id": "Q2", "group": "留档", "title": "每个里程碑有检查点", "check": "checkpoint_present"},
+    {"id": "Q3", "group": "需求", "title": "BoardSpec A 类必答字段无缺失且无阻塞冲突", "check": "spec completeness"},
+    {"id": "Q4", "group": "记录", "title": "事件流完整可解析", "check": "events_parseable"},
+    {"id": "Q5", "group": "交付", "title": "制造与交付文件齐全（Gerber/BOM/坐标/报告）", "check": "artifacts 非空"},
+    {"id": "Q6", "group": "定级", "title": "可行性定级明确（A 可下单 / B 需人工 / C 不可行）", "check": "grade set"},
+    {"id": "D1", "group": "电路", "title": "原理图与手册/参考设计连接一致，电源树、电平、引脚复用、I2C 地址检查通过", "check": "待实现"},
+    {"id": "D2", "group": "PCB", "title": "连接器靠边、安装孔在位、模组天线净空、去耦就近、线宽分级", "check": "待实现"},
+    {"id": "D3", "group": "可制造", "title": "ERC 0 错、DRC 0 错、原理图与 PCB 网表一致", "check": "待实现（调用 lceda-pro DRC）"},
+    {"id": "D4", "group": "可采购", "title": "BOM 料号可查、有替代料、成本在预算内", "check": "待实现"},
+    {"id": "D5", "group": "实物", "title": "英雄板实板点亮并留档证据", "check": "人工/L3 积木"}
+  ]
+}

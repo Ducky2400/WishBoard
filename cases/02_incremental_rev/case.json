@@ -1,0 +1,16 @@
+{
+  "id": "02_incremental_rev",
+  "type": "incremental_rev",
+  "title": "增量改版：保留锁定约束，只动受影响部分",
+  "prompt": "基于 01_normal_e2e 的工程改版：把 USB-C 供电改成锂电池供电并加充电指示，再加一个蜂鸣器",
+  "base_case": "01_normal_e2e",
+  "expect": {
+    "locked_preserved": ["mechanical.size_max_mm", "i2c_pins", "mounting_holes", "mcu"],
+    "unchanged_blocks_netlist_identical": true,
+    "affected_blocks": ["lipo_charger", "buzzer"],
+    "erc_errors": 0,
+    "drc_errors": 0,
+    "diff_report": true
+  },
+  "replay": {"available": false, "transcript": "transcript/run.jsonl"}
+}

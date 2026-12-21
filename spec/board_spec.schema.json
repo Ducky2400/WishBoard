@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Ducky2400/WishBoard/spec/board_spec.schema.json",
+  "title": "BoardSpec",
+  "description": "许愿板 WishBoard 需求规格。fields 内为 A 类必答字段的取值；answers 记录来源（user/default）以便追溯。",
+  "type": "object",
+  "required": ["version", "wish", "fields", "answers"],
+  "properties": {
+    "version": {"const": 1},
+    "wish": {"type": "string", "description": "用户的一句话愿望"},
+    "fields": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "power.input": {"enum": ["usb_c_5v", "li_ion_battery", "dc_12v", "other"]},
+        "power.load_current_ma": {"enum": ["under_300", "300_1000", "1000_2000", "above_2000"]},
+        "mcu": {"enum": ["esp32_c3_mini", "esp32_s3", "stm32f103", "none", "other"]},
+        "peripherals": {
+          "type": "array", "uniqueItems": true,
+          "items": {"enum": ["sht3x_temp_humidity", "oled_i2c", "buttons_led", "buzzer", "ws2812_rgb", "light_sensor", "gpio_header", "other"]}
+        },
+        "interfaces": {
+          "type": "array", "uniqueItems": true,
+          "items": {"enum": ["usb_power", "uart_debug", "swd_header", "i2c_header", "gpio_header", "none"]}
+        },
+        "mechanical.size_max_mm": {"type": "string", "pattern": "^\\s*\\d+(\\.\\d+)?\\s*[xX×]\\s*\\d+(\\.\\d+)?\\s*$", "description": "长x宽，单位 mm"},
+        "mechanical.mounting": {"enum": ["2x_m2.5", "4x_m2.5", "4x_m3", "no_holes"]},
+        "mechanical.enclosure": {"enum": ["open_board", "standard_box", "custom_enclosure"]},
+        "budget_cny": {"enum": ["under_20", "20_50", "50_100", "100_plus"]},
+        "environment": {"enum": ["indoor", "portable", "outdoor", "industrial"]}
+      }
+    },
+    "answers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["value", "source"],
+        "properties": {"value": {}, "source": {"enum": ["user", "default"]}}
+      }
+    },
+    "notes": {"type": "string"},
+    "locked": {"type": "array", "items": {"type": "string"}, "description": "改版时不可被覆盖的锁定项"}
+  }
+}

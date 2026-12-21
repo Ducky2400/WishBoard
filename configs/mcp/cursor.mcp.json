@@ -1,0 +1,13 @@
+{
+  "_comment": "复制为项目根目录 .cursor/mcp.json 或用户级 MCP 配置：官方 lceda-pro 提供手脚，wishboard 提供观测与 QA",
+  "mcpServers": {
+    "lceda-pro": {
+      "command": "lceda-pro",
+      "args": ["--mcp", "stdio"]
+    },
+    "wishboard": {
+      "command": "wishboard",
+      "args": ["--mcp", "stdio"]
+    }
+  }
+}
