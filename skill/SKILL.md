@@ -35,6 +35,18 @@ description: >-
 - 尽量一次性给出**决策卡**：每题有选项、取舍说明、推荐项；用户回答后复查，只追问新暴露的 A 类项。
 - 规格完备性、冲突清零、可行性定级都满足后才进入生成。
 
+## 分阶段参考（进入相应阶段前读取，不要一次性全读）
+
+- 原理图阶段 → `skill/references/schematic-playbook.md`（版面、逐块画法、ERC 修复顺序）
+- 布局 / 布线 / DRC / 导出阶段 → `skill/references/pcb-playbook.md`（结构先行、线宽分级、自动布线审查、DRC 修复顺序）
+- 阶段收尾 / 导出前 / 下单前 → `skill/references/checklists.md`（阶段清单 + 校验证据 `verification.json` 字段对照）
+
+## 质量证据（让规范可判定）
+
+- ERC、DRC、网表比对、板级核对、BOM 核对完成后，调用侧车 `qa.record`（或 `wishboard qa record evidence.json`）把**实际采集到的结果**写入证据；字段见 `skill/references/checklists.md`。
+- 不虚构证据：没跑过的检查不填；证据只填实际读回的结果。
+- 导出前跑 `qa.verify`：Q1–Q6 + D1–D5 全部可判定，`order_ready` 为「是」才向用户声明可下单；D5 实板点亮在下单后补。
+
 ## 侧车工具（若已连接 wishboard MCP）
 
-`drive.checkpoint` · `drive.rollback` · `drive.narrate` · `drive.status` · `drive.pause` · `qa.verify` · `qa.diff` · `qa.export` · `kb.blocks` · `kb.rules`
+`drive.checkpoint` · `drive.rollback` · `drive.narrate` · `drive.status` · `drive.pause` · `drive.set_grade` · `qa.verify` · `qa.record` · `qa.diff` · `qa.export` · `kb.blocks` · `kb.rules` · `spec.card`

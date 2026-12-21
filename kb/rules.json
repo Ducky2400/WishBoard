@@ -1,17 +1,93 @@
 {
-  "version": 1,
-  "note": "板级质量与检查规则（编号供 QA 报告与看门狗引用）。",
+  "version": 2,
+  "note": "板级质量与检查规则（编号供 QA 报告与看门狗引用）。check_type 取值：auto=侧车可离线判定（依据 verification.json 证据）；lceda=需要调用 lceda-pro 采集 ERC/DRC/网表结果；manual=只能人工或实板留档。",
   "rules": [
-    {"id": "Q1", "group": "基础", "title": "工程可打开、运行状态与工作区完整", "check": "state/workspace 有效"},
-    {"id": "Q2", "group": "留档", "title": "每个里程碑有检查点", "check": "checkpoint_present"},
-    {"id": "Q3", "group": "需求", "title": "BoardSpec A 类必答字段无缺失且无阻塞冲突", "check": "spec completeness"},
-    {"id": "Q4", "group": "记录", "title": "事件流完整可解析", "check": "events_parseable"},
-    {"id": "Q5", "group": "交付", "title": "制造与交付文件齐全（Gerber/BOM/坐标/报告）", "check": "artifacts 非空"},
-    {"id": "Q6", "group": "定级", "title": "可行性定级明确（A 可下单 / B 需人工 / C 不可行）", "check": "grade set"},
-    {"id": "D1", "group": "电路", "title": "原理图与手册/参考设计连接一致，电源树、电平、引脚复用、I2C 地址检查通过", "check": "待实现"},
-    {"id": "D2", "group": "PCB", "title": "连接器靠边、安装孔在位、模组天线净空、去耦就近、线宽分级", "check": "待实现"},
-    {"id": "D3", "group": "可制造", "title": "ERC 0 错、DRC 0 错、原理图与 PCB 网表一致", "check": "待实现（调用 lceda-pro DRC）"},
-    {"id": "D4", "group": "可采购", "title": "BOM 料号可查、有替代料、成本在预算内", "check": "待实现"},
-    {"id": "D5", "group": "实物", "title": "英雄板实板点亮并留档证据", "check": "人工/L3 积木"}
+    {
+      "id": "Q1",
+      "group": "基础",
+      "check_type": "auto",
+      "title": "工程可打开、运行状态与工作区完整",
+      "check": "state/workspace 有效"
+    },
+    {
+      "id": "Q2",
+      "group": "留档",
+      "check_type": "auto",
+      "title": "每个里程碑有检查点",
+      "check": "checkpoint_present"
+    },
+    {
+      "id": "Q3",
+      "group": "需求",
+      "check_type": "auto",
+      "title": "BoardSpec A 类必答字段无缺失且无阻塞冲突",
+      "check": "spec completeness"
+    },
+    {
+      "id": "Q4",
+      "group": "记录",
+      "check_type": "auto",
+      "title": "事件流完整可解析",
+      "check": "events_parseable"
+    },
+    {
+      "id": "Q5",
+      "group": "交付",
+      "check_type": "auto",
+      "title": "制造与交付文件齐全（Gerber/BOM/坐标/报告）",
+      "check": "artifacts 非空"
+    },
+    {
+      "id": "Q6",
+      "group": "定级",
+      "check_type": "manual",
+      "title": "可行性定级明确（A 可下单 / B 需人工 / C 不可行）",
+      "check": "grade set"
+    },
+    {
+      "id": "D1",
+      "group": "电路",
+      "check_type": "auto",
+      "title": "原理图与手册/参考设计连接一致，电源树、电平、引脚复用、I2C 地址检查通过",
+      "check": "规格驱动最小规则集：USB-C 受电 CC 5.1k 下拉、锂电池充电管理、I2C 上拉与地址无冲突（依据 verification.json:board.*）",
+      "evidence": "board.usb_cc_pulldown_5k1 / board.lipo_charger_present / board.i2c_pullups_present / board.i2c_address_conflict",
+      "impl": "wishboard/qa.py:_check_d1"
+    },
+    {
+      "id": "D2",
+      "group": "PCB",
+      "check_type": "auto",
+      "title": "连接器靠边、安装孔在位、模组天线净空、去耦就近、线宽分级",
+      "check": "规格驱动最小规则集：连接器靠边、去耦就近、线宽分级、安装孔数量、无线模组天线净空、外形不超尺寸上限（依据 verification.json:board.*）",
+      "evidence": "board.connectors_on_edge / board.decoupling_near_pins / board.trace_widths_ok / board.mounting_holes / board.antenna_keepout / board.outline_mm",
+      "impl": "wishboard/qa.py:_check_d2"
+    },
+    {
+      "id": "D3",
+      "group": "可制造",
+      "check_type": "lceda",
+      "title": "ERC 0 错、DRC 0 错、原理图与 PCB 网表一致",
+      "check": "erc.errors == 0 且 drc.errors == 0 且 netlist.mismatches == 0 且 netlist.sch_nets == netlist.pcb_nets > 0（依据 verification.json:{erc,drc,netlist}）",
+      "evidence": "erc.errors / drc.errors / netlist.sch_nets / netlist.pcb_nets / netlist.mismatches",
+      "impl": "wishboard/qa.py:_check_d3"
+    },
+    {
+      "id": "D4",
+      "group": "可采购",
+      "check_type": "auto",
+      "title": "BOM 料号可查、有替代料、成本在预算内",
+      "check": "bom.all_lcsc == true、bom.unavailable 为空、bom.alternatives 为真、bom.cost_cny <= 预算（依据 verification.json:bom）",
+      "evidence": "bom.all_lcsc / bom.unavailable / bom.alternatives / bom.cost_cny / bom.budget_cny",
+      "impl": "wishboard/qa.py:_check_d4"
+    },
+    {
+      "id": "D5",
+      "group": "实物",
+      "check_type": "manual",
+      "title": "英雄板实板点亮并留档证据",
+      "check": "人工留档 bringup.lit == true（依据 verification.json:bringup）；下单前不阻塞 order_ready",
+      "evidence": "bringup.lit / bringup.note",
+      "impl": "wishboard/qa.py:_check_d5"
+    }
   ]
 }
