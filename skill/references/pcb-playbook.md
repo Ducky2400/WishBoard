@@ -44,25 +44,31 @@
 ### 顺序与策略
 
 1. **先关键后一般**：电源主干、USB 差分（如有）、晶振、传感器走线先手工布或约束好，再跑自动布线。
-2. 自动布线用极速引擎（文档线索：`PCB_Document.startAutoRouting({optimization:2})`，**签名以 `doc api` 为准**），启动后轮询作业状态直到完成，再等画布一致 / 落盘屏障。
-3. **自动布线后必须审查**：电源线宽是否达标、有没有绕远、瓶颈、孤岛或细长"天线"走线；不达标的手工修。
-4. 过孔：尽量少；电源换层至少 2 个过孔；不在焊盘上直接打孔（盘中孔除非板厂工艺明确支持）。
-5. 覆铜：GND 整板覆铜并与 GND 焊盘可靠连接，双面覆铜用过孔缝合；天线净空区与安装孔禁布区不覆铜。
+2. **自动布线按 `autoroute-spec.md` 执行**：官方极速引擎只当候选生成器；统一用 `wishboard lceda autoroute`（MCP：`lceda.autoroute`）调用，默认会先建 `pre_autoroute` 检查点，再启动 `ULTRA_FAST` 作业、轮询状态/停滞检测/超时取消、等 1.2s 后量测飞线/DRC/网络长度/过孔/线宽并分级 `pass / partial / failed`。不要再手写 `{optimization:2}` 之类零散参数直接调用；确需查签名用 `doc api`（`IPCB_AutoRoutingProps` / `EPCB_AutoRoutingOptimization` / `IPCB_AutoRouteEngineConfig`）。
+3. 关键参数（4.1.128 实测）：`existingPrimitiveMode`：`KEEP` 保留已有铜 / `REMOVE` 推倒重布；`engineConfig.layers` 只放启用信号层（`type==="SIGNAL" && layerStatus===1`）并按层分配 `V/H`；`engineConfig.classes` 给电源网络类设 `width/priority`，普通信号兜底 `width:10, priority:1`（单位 mil；默认 5V=24、3V3/GND=16、信号=10，可由 `--widths` 覆盖）；极速引擎忽略 `RoutingNets/cornerStyle/layers/ignoreNets` 等顶层字段；取消或超时会丢弃几何，不会留下半成品铜。
+4. **自动布线后必须审查**：`partial`/`failed` 不得声称已布通；先看 `artifacts/autoroute.json`（飞线是否清零、DRC `checkDetailed` 是否 `passed` 且无 `incomplete`、电源线宽是否达标），再把 `pcb_autoroute.png` / `pcb.png` 交给目视检查：电源线径、绕远、瓶颈、孤岛或细长「天线」走线、天线净空。不达标按 `autoroute-spec.md` 的重试/回退策略处理（最多 2 次自动重试，之后手工修或回滚检查点）。
+5. 过孔：尽量少；电源换层至少 2 个过孔；不在焊盘上直接打孔（盘中孔除非板厂工艺明确支持）。
+6. 覆铜：GND 整板覆铜并与 GND 焊盘可靠连接，双面覆铜用过孔缝合；天线净空区与安装孔禁布区不覆铜。
 
 ## 5. DRC 与修复顺序
 
-1. 跑 PCB DRC（文档线索：`PCB_Drc.check(true,false,false)`，包含原理图↔PCB 网表比对；实际签名用 `doc api` 查）。
+1. 激活 PCB 文档并等待就绪（`openDocument(pcbUuid)` → `waitForDocumentReady`），等约 1.5s 让画布稳定后跑 **`PCB_Drc.checkDetailed({includeGroups:true})`**，返回 `{state, totalCount, failedItems, violations, groups}`：
+   - `state` 可为 `notChecked / checking / passed / failed / incomplete`；
+   - `failedItems > 0` 表示结果不完整；`checkDetailed` 若抛 `INCOMPLETE_RESULT` 必须视为未通过（驱动会降级尝试 `PCB_Drc.getDrcResult()` 取证并标 `incomplete=true`，仍拿不到则记 `errors≥1`），不要用旧式 `PCB_Drc.check(true,false,false)` 布尔结果臆断通过。
+   - 省事做法：`wishboard lceda evidence`（MCP `lceda.evidence`）自动逐页跑 ERC + PCB DRC，并读 Protel2 网表做原理图↔PCB 对比（网络块 `( 网络名 / 位号-引脚 ... )`，只取首 token，忽略 pin type 差异），写入 `verification.json`。
 2. 按影响从大到小修，一类一类来：
-   1. 未连通 / 飞线残留；
+   1. 未连通 / 飞线残留（`PCB_Document.getRatlines({limit,cursor})` 分页读完，`hasMore/nextCursor`）；
    2. 短路、间距不足；
    3. 线宽、焊盘、孔径；
    4. 丝印压焊盘、字符方向不一致、极性缺失；
    5. 板框与安装孔。
-3. 每修一轮等屏障再复跑，直到 **DRC 0 errors**；warnings 逐条解释或修掉。
-4. 记录证据到 `verification.json`：
-   - `drc.errors` / `drc.warnings`
+3. 每修一轮等屏障再复跑，直到 **DRC 0 errors**（`state=="passed"` 且 `totalCount==0`、`failedItems==0`）；warnings 逐条解释或修掉。
+4. 记录证据到 `verification.json`（推荐直接由 `lceda evidence` 自动写入）：
+   - `erc.errors` / `erc.warnings`
+   - `drc.errors` / `drc.warnings` / `drc.passed` / `drc.incomplete` / `drc.source`
    - `netlist.sch_nets` / `netlist.pcb_nets` / `netlist.mismatches`
-   - `board.*`：`connectors_on_edge`、`mounting_holes`、`antenna_keepout`、`decoupling_near_pins`、`trace_widths_ok`、`outline_mm`
+   - `board.*`：`connectors_on_edge`、`mounting_holes`、`antenna_keepout`、`decoupling_near_pins`、`trace_widths_ok`、`outline_mm`（人工/读回核对）
+   - `autoroute.*`：自动布线摘要（`wishboard lceda autoroute` 自动写入）
 
 ## 6. 丝印与收尾
 
@@ -73,10 +79,16 @@
 ## 7. 导出与下单前
 
 1. 打检查点 `routed`、`drc_clean`、`exported`。
-2. 导出到 `artifacts/`：Gerber、BOM、坐标文件、3D / 渲染图（具体导出接口用 `doc api` 查）。
-3. BOM 核对：料号可查、无缺货、关键料有替代、成本不超预算 → 记录 `bom` 证据。
-4. 生成 QA 报告（`wishboard qa report` 或 MCP `qa.verify`），确认 **order_ready = 是**。
-5. **付款下单由人完成**；下单后实板点亮再补 `bringup` 证据（D5）。
+2. **一键导出**：`wishboard lceda export`（MCP `lceda.export`）输出到 `artifacts/`：
+   - `gerber.zip`（`getGerberFile` 返回无扩展名的 zip File，保存时命名 `.zip`）、`bom.csv`、`pick_and_place.csv`、`pcb_netlist.net`（Protel2）、`pcb_doc.pdf`、`pcb.png`、`schematic.png`（多页可能为 `schematic.zip`）、可选 `pcb_3d.step`（`--3d`，较慢），以及解析后的 `bom_summary.json`；
+   - PNG/PDF/STEP 同步/保留在 `screenshots/` 或 `artifacts/` 供驾驶舱与目视自检。
+   - 底层存盘一律用 `sys_FileSystem.saveFileToFileSystem(绝对路径, File|Blob)`（父目录必须先创建；CLI 打开的会话不受路径白名单限制）。**不要用 `saveFile`（会弹保存对话框）**。
+   - BOM 与坐标文件是 **UTF-16LE（带 FF FE BOM）的制表符分隔文本**，不是逗号 CSV；`bom_summary.json` 已按表头解析好（位号/数量/立创料号等），成本与可采购性仍要人工/联网核对。
+   - 不用默认导出 `getInteractiveBomFile`（实测 43MB 级别，非必要不导）。
+3. **目视自检（必须）**：实际打开 `artifacts/pcb.png` 与 `artifacts/schematic.png` 检查——走线与过孔、电源线宽、丝印位号与极性、连接器贴边、天线净空、板框外形、测试点与接口标注；把结论写进时间线/记录。
+4. BOM 核对：料号可查、无缺货、关键料有替代、成本不超预算 → 记录 `bom` 证据（`bom.all_lcsc` / `unavailable` / `alternatives` / `cost_cny` / `budget_cny`）。
+5. 生成 QA 报告（`wishboard qa report` 或 MCP `qa.verify`），确认 **order_ready = 是**。
+6. **付款下单由人完成**；下单后实板点亮再补 `bringup` 证据（D5）。
 
 ## 8. 完成判据
 
@@ -84,5 +96,6 @@
 - [ ] 连接器靠边且开口朝外（`board.connectors_on_edge`）
 - [ ] 无线模组天线净空达标（`board.antenna_keepout`）
 - [ ] 去耦就近、线宽分级达标（`board.decoupling_near_pins` / `board.trace_widths_ok`）
-- [ ] ERC 0 错、DRC 0 错、网表一致，证据已记录（D3 pass）
-- [ ] Gerber/BOM/坐标/渲染图齐全，BOM 核对证据已记录（D4 pass）
+- [ ] ERC 0 错、DRC 0 错、网表一致，证据已由 `lceda evidence` 自动采集（D3 pass）
+- [ ] 自动布线结果 `pass`（`artifacts/autoroute.json`）或已手工修完并重新取证；`pcb.png` / `schematic.png` 已目视自检
+- [ ] Gerber/BOM/坐标/PDF/渲染图齐全（`lceda export`），BOM 核对证据已记录（D4 pass）

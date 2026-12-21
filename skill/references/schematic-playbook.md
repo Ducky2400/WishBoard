@@ -63,21 +63,25 @@
 ## 4. 写入纪律
 
 - 优先用批量 Source API；单次 `invoke` 分批 20–25 个器件/对象，大段脚本写成文件走 `--code-file`。
-- 写完、读回或跑 ERC 前等 `waitForAllDocsConsistent`；需要落盘时等 `waitForPersistReady`。
+- `invoke` 的 JS 代码必须**顶层 `return`**；用 `(async () => { ... })()` 作为表达式会得到空 `value`（实测坑）。
+- 写完、读回或跑 ERC 前：先激活原理图页（`dmt_EditorControl.openDocument(pageUuid)` → `waitForDocumentReady(tabId, 30000)`），再 `SCH_Document.waitForAllDocsConsistent()`；需要落盘时再等 `waitForPersistReady`。
+- **网表必须在激活原理图页后读取**：`SCH_Netlist.getNetlist('Protel2')` 在 PCB 激活时可能返回空字符串（实测）；读取失败时用 `SCH_ManufactureData.getNetlistFile('name','Protel2')` 兜底。
 - `invoke` 返回 `ok:true` 只代表 JS 执行完；业务结果看 `value`，失败要读错误原文再改。
 - 一次只修一类错误；连续两次修不好就回滚到最近检查点、换策略或请用户接管，不连环盲改。
 - 引脚坐标用读回接口（如 `getAllPinsByPrimitiveId()`）获取，不自行推算。
 
 ## 5. ERC 与修复顺序
 
-1. 跑原理图 ERC（具体类/方法名用 `doc api` 查，文档线索：`SCH_Drc.check`）。
-2. 按类型归类而不是按顺序盲修：
+1. 激活每个原理图图页并等待一致后跑 ERC：`SCH_Drc.check(true, false, true)` 返回 `ISCH_DrcError[]`（`type` 为 `fatalError / error / warn`，含 `rule / primitives / net` 等字段）。**按 `type` 过滤**：`fatalError` 与 `error` 计入 `erc.errors`，`warn` 单列 `erc.warnings`；不要直接用严格布尔模式把 warning 当失败。
+2. 省事做法：直接运行 `wishboard lceda evidence`（或 MCP `lceda.evidence`），驱动会逐页跑 ERC、写回 D3 证据并落盘 `artifacts/sch_netlist_p*.net`。
+3. 按类型归类而不是按顺序盲修：
    - **未连接/单端网络**：查网络标签拼写、端口是否成对；
    - **电源引脚冲突/未驱动**：查电源符号方向、同名电源网络是否短路；
    - **引脚类型冲突**：查输出对输出、电源输入未接电源；
    - **重复位号**、**悬空输入**。
-3. 修完等屏障再复跑，直到 **ERC 0 errors**；剩余的 warnings 逐条说明原因或修掉。
-4. 把实际结果记入校验证据（见 `checklists.md`）：`erc.errors` / `erc.warnings`。
+4. 修完等屏障再复跑，直到 **ERC 0 errors**；剩余的 warnings 逐条说明原因或修掉。
+5. **导出 PNG 目视自检（必须）**：用 `wishboard lceda export` 生成 `artifacts/schematic.png`（底层：激活原理图页 + `sch_ManufactureData.getPngFile('schematic', {width:1600})` → `sys_FileSystem.saveFileToFileSystem(绝对路径, File)`，父目录先建好，**不要用 `saveFile`，它会弹保存对话框**）。打开图片检查：功能块分区清晰、位号可读且不重叠、网络标签拼写一致、引脚/导线/电源符号连接正确、图框标题栏完整。多页原理图接口可能返回 zip，此时逐页激活检查或拆包看图。
+6. 把实际结果记入校验证据（见 `checklists.md`）：`erc.errors` / `erc.warnings`。
 
 ## 6. 完成判据
 
@@ -85,5 +89,6 @@
 - [ ] 适用时：USB-C 双 CC 5.1kΩ 下拉、锂电充电管理电路齐全
 - [ ] I2C 上拉存在且地址无冲突（`board.i2c_pullups_present` / `board.i2c_address_conflict`）
 - [ ] 无未解释悬空引脚；位号唯一；网络命名一致
-- [ ] ERC 0 errors 并已 `qa.record` 记录
+- [ ] ERC 0 errors 并已由 `wishboard lceda evidence` 自动记录（或 `qa.record` 写入实测值）
+- [ ] 已导出 `schematic.png` 并完成目视自检，文字结论已记录
 - [ ] 已打检查点 `schematic_built`、必要时 `erc_clean`

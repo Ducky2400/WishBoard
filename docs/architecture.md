@@ -9,15 +9,15 @@
 ## 2. 托管主循环
 
 ```
-读文档 (doc api / doc format)
-  → 建工程 (open / createProject)
-  → 画原理图 (Source API 或工程文件记录)
-  → ERC 检查与修复
+读文档 (doc api / doc format；官方 MCP 先 help→discover→call)
+  → 工作区骨架建工程 (wishboard lceda init：最小 .eprj3 + open --path + waitForReady)
+  → 画原理图 (Source API 或工程文件记录；顶层 return、分批、写后等屏障)
+  → ERC 检查与修复（sch_Drc.check(true,false,true) 按 type 过滤；lceda evidence 自动写入）
   → 导入 PCB、按分区摆器件
-  → 自动布线（极速引擎，轮询作业状态）
-  → PCB DRC（含原理图↔PCB 网表比对）与修复
-  → 导出 Gerber / BOM / 坐标 / 3D / 渲染图
-  → QA 报告与下单清单
+  → 自动布线（wishboard lceda autoroute：pre_autoroute 检查点 → ULTRA_FAST 作业 → 轮询/取消 → 量测分级 → 截图）
+  → PCB DRC（checkDetailed + 原理图↔PCB Protel2 网表比对）与修复（lceda evidence 自动写入）
+  → 导出 Gerber / BOM / 坐标 / 网表 / PDF / 3D（可选）/ 渲染图（lceda export 无对话框存盘）
+  → 渲染图目视自检 + QA 报告与下单清单
 ```
 
 ### 里程碑与自动动作
@@ -48,11 +48,13 @@
 
 | 手段 | 说明 |
 |---|---|
-| 检查点与回滚 | `.eprj3` 是纯文本，git 可逐行 diff；改坏回滚成本极低 |
+| 检查点与回滚 | `.eprj3` 是纯文本，git 可逐行 diff；改坏回滚成本极低。回滚前先关闭本次运行的 headless 会话（`wishboard rollback` / `drive.rollback` 自动处理），再还原磁盘并 `lceda init` 重开，避免编辑器双向同步覆盖回滚结果 |
 | 旁路看门狗 | 独立守护进程周期性抽样对象数量、DRC 状态、飞线、工程文件完整性；模型忘了校验也能被发现 |
-| 施工纪律 | 常驻写在 `skill/SKILL.md`：运行时 `doc api` 查签名、写后等屏障、`invoke` 分批 20–25 个、大代码走 `--code-file`、检查 `value`、`session close --destroy`；画法技巧按阶段加载 `skill/references/`（`schematic-playbook.md`、`pcb-playbook.md`、`checklists.md`），不常驻上下文 |
+| 施工纪律 | 常驻写在 `skill/SKILL.md`：运行时 `doc api` 查签名、写后等屏障、`invoke` 分批 20–25 个、大代码走 `--code-file`、顶层 `return`、检查 `value`、只关自己的会话；画法技巧按阶段加载 `skill/references/`（`schematic-playbook.md`、`pcb-playbook.md`、`autoroute-spec.md`、`checklists.md`），不常驻上下文 |
+| 自动布线规范 | `autoroute-spec.md`：官方极速引擎只作候选生成器；统一由 `driver.autoroute` 调用：激活 PCB → 记录飞线/网络/过孔基线 → 启用信号层 V/H 分配 + 网络类线宽（默认 5V=24/3V3=16/GND=16/信号=10 mil）→ `startAutoRouting(ULTRA_FAST)` → 轮询 `getAutoJobStatus`（停滞/超时 `cancelAutoJob`，取消即丢弃几何）→ 等 1.2s → 量测飞线/DRC/网络长度/过孔/线宽/日志 → `pass/partial/failed` 分级与回退 |
+| 渲染图自检 | `lceda export` 通过 `sys_FileSystem.saveFileToFileSystem` 无对话框导出 `pcb.png` / `schematic.png`（同步到 `screenshots/`），智能体与驾驶舱都能实际看图；数值与视觉双重检查 |
 | 失败降级 | 连续修不好不硬停，在时间线提示并给选项：回退检查点 / 换策略重试 / 人工接管 |
-| 工作区隔离 | 在独立会话与工作副本上跑，不干扰用户已打开的窗口与工程 |
+| 工作区隔离 | 独立 headless 会话与工作副本上跑，不干扰用户已打开的窗口与工程；建工程用工作区最小 `.eprj3` 骨架 + `open --path`，不调用会写全局工程目录的 `createProject` |
 
 ## 5. 提问与规格（以效果为准）
 
@@ -69,15 +71,17 @@
 
 ## 6.1 校验证据与 D 系列检查
 
-D1–D5 的判定依据是运行目录下的 `verification.json`（AI 在 ERC/DRC、网表比对、板级核对、BOM 核对后，用 `qa.record` 或 `wishboard qa record evidence.json` 写入，深合并、可分批）：
+D1–D5 的判定依据是运行目录下的 `verification.json`（D3 由 `wishboard lceda evidence` / MCP `lceda.evidence` 自动采集；D1/D2/D4/D5 核对后用 `qa.record` 或 `wishboard qa record evidence.json` 写入，深合并、可分批）：
 
 | 规则 | 判定 | 证据字段 |
 |---|---|---|
 | D1 电路 | 规格驱动最小规则集：USB-C 受电→CC 5.1k 下拉；锂电→充电管理；I2C 外设→上拉且地址无冲突 | `board.usb_cc_pulldown_5k1` / `board.lipo_charger_present` / `board.i2c_pullups_present` / `board.i2c_address_conflict` |
 | D2 PCB | 连接器靠边、去耦就近、线宽分级；按 spec 追加安装孔数量、无线模组天线净空、外形不超尺寸上限 | `board.connectors_on_edge` / `board.decoupling_near_pins` / `board.trace_widths_ok` / `board.mounting_holes` / `board.antenna_keepout` / `board.outline_mm` |
-| D3 可制造 | ERC 0 错、DRC 0 错、网表一致（`sch_nets == pcb_nets > 0` 且 `mismatches == 0`） | `erc.errors` / `drc.errors` / `netlist.*` |
+| D3 可制造 | ERC 0 错（verbose 按 `type` 过滤 fatalError/error）、PCB DRC 0 错且无 incomplete（`checkDetailed`）、网表一致（`sch_nets == pcb_nets > 0` 且 `mismatches == 0`，Protel2 网表比对） | `erc.errors` / `drc.errors`（含 `drc.incomplete`）/ `netlist.*` |
 | D4 可采购 | 全为可购立创料号、无缺货、有替代料、成本不超预算（预算缺省取 spec 档位） | `bom.*` |
 | D5 实物 | 实板点亮人工留档（`manual`，缺省 warn 不阻塞下单；记为 fail 则阻塞） | `bringup.lit` / `bringup.note` |
+
+另：`wishboard lceda autoroute` 会把自动布线摘要写入 `verification.json.autoroute`（`status=pass/partial/failed`、飞线前后、DRC 错数、过孔数、线宽、检查点、截图路径），完整测量在 `artifacts/autoroute.json`；它作为过程证据，不替代 D3。
 
 证据缺失给 `warn`、不假装通过；证据不达标给 `fail`。QA 报告同时在 Q1–Q6 与 D1–D5 基础上给出 `order_ready`（定级 A、Q1–Q6 与 D1–D4 全 pass、D5 非 fail）。D1/D2 是规格驱动的最小可判定集，电路正确性的长尾仍需对照手册/参考设计核对。
 
@@ -91,10 +95,11 @@ D1–D5 的判定依据是运行目录下的 `verification.json`（AI 在 ERC/DR
 
 ## 8. 工具面
 
-- **透传**：官方 `lceda-pro --mcp` 的编辑器工具原样交给模型；
+- **透传**：官方 `lceda-pro --mcp` 只暴露 3 个元工具（`help` / `discover` / `call`），宿主先 discover 再 call，编辑器工具原样交给模型；
+- **EDA 托管驱动层（WishBoard 侧车）**：`lceda.init`、`lceda.tree`、`lceda.evidence`、`lceda.export`、`lceda.autoroute`、`lceda.close`；
 - **驾驶层**：`drive.checkpoint`、`drive.rollback`、`drive.narrate`、`drive.status`、`drive.pause`、`drive.set_grade`；
 - **质量与交付层**：`qa.verify`、`qa.record`、`qa.diff`、`qa.export`；
-- **知识库**：`kb.blocks`、`kb.rules`。
+- **知识库与规格**：`kb.blocks`、`kb.rules`、`spec.card`。
 
 ## 9. 接入拓扑
 
@@ -107,13 +112,14 @@ D1–D5 的判定依据是运行目录下的 `verification.json`（AI 在 ERC/DR
 | 设计概念 | 实现位置 |
 |---|---|
 | lceda-pro 驱动（Envelope / 业务失败检查） | `wishboard/lceda.py` |
+| 托管编排驱动（骨架工程/就绪/激活/解析/取证/导出/自动布线量化/服务函数） | `wishboard/driver.py` |
 | 运行状态、事件时间线、暂停标记 | `wishboard/runstore.py` |
 | 检查点快照 / 回滚 / 哈希校验 | `wishboard/checkpoint.py` |
 | 看门狗（可注入 EDA 探针） | `wishboard/watchdog.py` |
 | BoardSpec、A 类字段、冲突规则、决策卡 | `wishboard/spec.py` |
 | QA 报告（Q1–Q6 + D1–D5 证据检查）、证据记录、检查点 diff、交付打包 | `wishboard/qa.py` + `kb/rules.json` + `kb/verification.example.json` |
 | 参考工法库与规则加载 | `wishboard/kb.py` + `kb/*.json` |
-| 施工规范：常驻纪律 + 分阶段手册 + 阶段清单/证据字段 | `skill/SKILL.md` + `skill/references/{schematic-playbook,pcb-playbook,checklists}.md` |
-| MCP 侧车（drive.* / qa.* / kb.* / spec.card） | `wishboard/mcp_server.py` |
+| 施工规范：常驻纪律 + 分阶段手册 + 自动布线规范 + 阶段清单/证据字段 | `skill/SKILL.md` + `skill/references/{schematic-playbook,pcb-playbook,autoroute-spec,checklists}.md` |
+| MCP 侧车（drive.* / lceda.* / qa.* / kb.* / spec.card） | `wishboard/mcp_server.py` |
 | 旁观驾驶舱（本地网页 + SSE） | `wishboard/dashboard.py` |
 | CLI 入口 | `wishboard/cli.py` |

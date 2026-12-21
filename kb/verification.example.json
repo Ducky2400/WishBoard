@@ -1,20 +1,44 @@
 {
-  "_comment": "verification.json 格式示例。数值仅为占位示意，不是实测结果；真实运行时由 AI/脚本按实际 ERC/DRC/BOM 结果记录。实板点亮后再补 bringup 段。",
+  "_comment": "verification.json 格式示例。数值仅为占位示意，不是实测结果；D3 推荐由 wishboard lceda evidence 自动写入，其余按实际核对结果记录。实板点亮后再补 bringup 段。",
   "erc": {
     "errors": 0,
     "warnings": 0,
-    "source": "lceda-pro 原理图 ERC"
+    "fatal_errors": 0,
+    "source": "lceda-pro:sch_Drc.check(true,false,true)（按 type 过滤 fatalError/error）"
   },
   "drc": {
     "errors": 0,
     "warnings": 0,
-    "source": "lceda-pro PCB DRC（含原理图↔PCB 网表比对）"
+    "passed": true,
+    "state": "passed",
+    "incomplete": false,
+    "failed_items": 0,
+    "groups": [],
+    "source": "lceda-pro:pcb_Drc.checkDetailed({includeGroups:true})"
   },
   "netlist": {
     "sch_nets": 24,
     "pcb_nets": 24,
     "mismatches": 0,
-    "source": "原理图与 PCB 网表比对"
+    "only_sch": [],
+    "only_pcb": [],
+    "differing": [],
+    "source": "Protel2 网表按网络-引脚对比"
+  },
+  "autoroute": {
+    "status": "pass",
+    "reasons": [],
+    "job_id": "fe-auto-example",
+    "job_state": "completed",
+    "elapsed_ms": 817,
+    "drc_errors": 0,
+    "unrouted_before": 5,
+    "unrouted_after": 0,
+    "via_count": 8,
+    "widths_mil": {"power_5v": 24, "power_3v3": 16, "gnd": 16, "signal": 10},
+    "checkpoint_before": "001_pre_autoroute",
+    "screenshot": "screenshots/pcb_autoroute.png",
+    "_comment": "示例占位；由 wishboard lceda autoroute 实测写入，完整测量在 artifacts/autoroute.json"
   },
   "board": {
     "usb_cc_pulldown_5k1": true,

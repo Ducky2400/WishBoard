@@ -9,7 +9,7 @@ description = "许愿板 WishBoard — 一句话到可下单 PCB 的托管式硬
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "Comingcookie" }]
+authors = [{ name = "Ducky", email = "1843667973@qq.com" }]
 keywords = ["lceda", "easyeda", "eda", "mcp", "agent-skill", "ai-hardware"]
 classifiers = [
   "Programming Language :: Python :: 3",

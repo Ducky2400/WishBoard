@@ -17,8 +17,10 @@
 - [ ] 关键计算写进注释（LDO 功耗、LED 限流、充电电流设定电阻）
 
 ### ERC（→ 检查点 `erc_clean`）
+- [ ] 激活每个原理图页并等待画布一致后跑 `SCH_Drc.check(true,false,true)`；`fatalError/error` 计错，`warn` 单列
+- [ ] `wishboard lceda evidence`（或 `lceda.evidence`）自动写入 `erc.errors` / `erc.warnings` / 逐页统计
 - [ ] ERC 0 errors；warnings 逐条说明或修掉
-- [ ] 记录证据：`erc.errors`、`erc.warnings`、`erc.source`
+- [ ] 导出 `schematic.png` 并目视自检（分区、位号、网络标签、连接、图框）
 
 ### 布局（→ 检查点 `pcb_placed`）
 - [ ] 器件数、网络数与原理图一致（迁移后先核对再继续）
@@ -30,18 +32,21 @@
 
 ### 布线（→ 检查点 `routed`）
 - [ ] 先关键后一般：电源主干、时钟/USB 差分先布或约束，再自动布线
-- [ ] 自动布线作业完成后等画布一致 / 落盘屏障，再审查线宽、绕线与孤岛
-- [ ] 线宽分级达标；GND 覆铜 + 缝合过孔；净空区不覆铜
-- [ ] 记录证据：`board.trace_widths_ok`、`board.connectors_on_edge`（如布局有调整）
+- [ ] 自动布线按 `autoroute-spec.md`：统一用 `wishboard lceda autoroute`（默认先建 `pre_autoroute` 检查点）；作业轮询/停滞/超时取消由驱动处理
+- [ ] 看 `artifacts/autoroute.json`：`status == pass`（作业 `completed`，DRC `passed` 且无 `incomplete`，飞线 `after.ratlines == 0`，PCB 网络数 > 0）；`partial/failed` 不得声称布通，按规范重试/回退/手工修
+- [ ] 线宽分级达标（核对 `tracks.min_width_mil / max_width_mil` 与 `widths_mil`）；GND 覆铜 + 缝合过孔；净空区不覆铜
+- [ ] 打开 `artifacts/pcb_autoroute.png` / `pcb.png` 目视检查：电源线宽、绕远、瓶颈、孤岛/天线 stub、净空、丝印
+- [ ] 记录证据：`board.trace_widths_ok`、`board.connectors_on_edge`（如布局有调整）；`autoroute.*` 由驱动自动写入
 
 ### DRC（→ 检查点 `drc_clean`）
-- [ ] PCB DRC 0 errors；warnings 逐条说明或修掉
-- [ ] 原理图↔PCB 网表比对 0 处不符，且两边网络数一致且大于 0
-- [ ] 记录证据：`drc.errors`、`drc.warnings`、`netlist.sch_nets`、`netlist.pcb_nets`、`netlist.mismatches`
+- [ ] 激活 PCB 等待就绪后跑 `PCB_Drc.checkDetailed({includeGroups:true})`：`state == passed`、`totalCount == 0`、`failedItems == 0`；抛 `INCOMPLETE_RESULT` 视为未通过并标 `incomplete=true`
+- [ ] 原理图↔PCB 网表比对 0 处不符，且两边网络数一致且大于 0（Protel2 文本按网络-引脚对比）
+- [ ] `wishboard lceda evidence` 自动写入 `erc.* / drc.* / netlist.*`，并落盘 `artifacts/sch_netlist_p*.net` 与 `pcb_netlist.net`
 
 ### 导出与 BOM（→ 检查点 `exported`）
-- [ ] Gerber、BOM、坐标文件、3D / 渲染图导出到 `artifacts/`
-- [ ] BOM：料号可查、无缺货、关键料有替代料、成本不超预算
+- [ ] `wishboard lceda export` 导出到 `artifacts/`：`gerber.zip`、`bom.csv`、`pick_and_place.csv`、`pcb_netlist.net`、`pcb_doc.pdf`、`pcb.png`、`schematic.png`（多页可能为 `schematic.zip`）、`bom_summary.json`；需要时加 `--3d` 导出 `pcb_3d.step`
+- [ ] 渲染图已复制到 `screenshots/` 并完成目视检查（`artifacts/autoroute.json` 的截图与导出图一致）
+- [ ] BOM：料号可查、无缺货、关键料有替代料、成本不超预算（注意 `bom.csv` 是 UTF-16LE 制表符文本，看 `bom_summary.json` 更稳）
 - [ ] 记录证据：`bom.all_lcsc`、`bom.unavailable`、`bom.alternatives`、`bom.cost_cny`、`bom.budget_cny`
 - [ ] QA 报告 `order_ready = 是`；付款下单交给用户
 
@@ -64,9 +69,9 @@
 | D2 | `board.mounting_holes` | 按 spec 安装方式：2x_m2.5→≥2，4x_m2.5→≥4，4x_m3→≥4，no_holes 不查 | PCB 对象统计安装孔数量 |
 | D2 | `board.antenna_keepout` | 主控为 esp32_c3_mini / esp32_s3 时须 `true` | PCB 核对天线净空区无铜无走线 |
 | D2 | `board.outline_mm` | `[宽, 高]`，排序后均不超过 spec 尺寸上限 | PCB 板框尺寸读回 |
-| D3 | `erc.errors` | 须 `0` | 原理图 ERC（如 `SCH_Drc.check`） |
-| D3 | `drc.errors` | 须 `0` | PCB DRC（如 `PCB_Drc.check(true,false,false)`） |
-| D3 | `netlist.sch_nets` / `netlist.pcb_nets` / `netlist.mismatches` | 两数相等且 >0；`mismatches == 0` | 原理图↔PCB 网表比对 |
+| D3 | `erc.errors` | 须 `0` | 自动采集：`wishboard lceda evidence`（底层 `SCH_Drc.check(true,false,true)` 按 `type` 过滤 `fatalError/error`） |
+| D3 | `drc.errors` / `drc.incomplete` | 须 `0` / 非 `true`（`state=passed, failedItems=0`） | 自动采集：`PCB_Drc.checkDetailed({includeGroups:true})`，失败降级 `getDrcResult()` 必然标 `incomplete` 且 `errors≥1` |
+| D3 | `netlist.sch_nets` / `netlist.pcb_nets` / `netlist.mismatches` | 两数相等且 >0；`mismatches == 0` | 自动采集：激活原理图页后取 `Protel2` 网表与 PCB `Protel2` 网表，按网络-引脚集合比对 |
 | D4 | `bom.all_lcsc` / `bom.unavailable` / `bom.alternatives` | `true` / 空列表 / 真值 | 立创商城料号核对 |
 | D4 | `bom.cost_cny` / `bom.budget_cny` | 成本 ≤ 预算（预算缺省取 spec 档位上限） | BOM 成本核算 |
 | D5 | `bringup.lit` / `bringup.note` | `true` 才 pass；缺省 warn（不阻塞下单就绪） | 实板点亮人工留档 |
@@ -76,14 +81,29 @@
 ## 3. 记录与查看
 
 ```bash
-# 写入/合并证据（可分批：先 ERC，再 DRC/网表，再 BOM）
+# 打开工作区工程（骨架 .eprj3 + headless 会话；会话 ID 记入运行状态）
+wishboard lceda init
+
+# D3 自动取证（ERC / PCB DRC / Protel2 网表比对）→ 直接合并进 verification.json
+wishboard lceda evidence
+
+# 按规范自动布线并量化（默认创建 pre_autoroute 检查点）→ artifacts/autoroute.json
+wishboard lceda autoroute --mode keep
+
+# 导出制造文件 + 渲染图（PNG 同步 screenshots/）
+wishboard lceda export
+
+# 关闭本次运行会话（回滚前也必须先关闭，rollback 命令会自动处理）
+wishboard lceda close
+
+# 写入/合并其余证据（D1/D2/D4/D5，可分批）
 wishboard qa record evidence.json
 
 # 生成 QA 报告：Q1–Q6 留档检查 + D1–D5 证据检查
 wishboard qa report
 ```
 
-MCP 侧车：`qa.record`（参数 `evidence` 为 JSON 对象）、`qa.verify`（看门狗 + QA 报告）。
+MCP 侧车：`lceda.init` / `lceda.tree` / `lceda.evidence` / `lceda.export` / `lceda.autoroute` / `lceda.close`；`qa.record`（参数 `evidence` 为 JSON 对象）、`qa.verify`（看门狗 + QA 报告）。
 
 判定口径：
 
@@ -95,10 +115,11 @@ MCP 侧车：`qa.record`（参数 `evidence` 为 JSON 对象）、`qa.verify`（
 
 | 规范位置 | 内容 | 对应自动检查 |
 |---|---|---|
-| `skill/SKILL.md` | 施工纪律（查文档、写后等屏障、分批、读回 value、失败回退） | 看门狗 + Q1/Q4；纪律靠模型遵守 |
-| `references/schematic-playbook.md` | 原理图版面、逐块画法、ERC 修复 | D1 + D3(`erc`) |
-| `references/pcb-playbook.md` | 结构先行、布局、线宽分级、DRC、导出 | D2 + D3(`drc`/`netlist`) + D4(`bom`) |
-| `references/checklists.md` | 阶段验收与证据记录 | D1–D5 全量 |
+| `skill/SKILL.md` | 施工纪律（查文档、写后等屏障、分批、读回 value、失败回退、看效果再收工、自动布线按规范） | 看门狗 + Q1/Q4；纪律靠模型遵守 |
+| `references/schematic-playbook.md` | 原理图版面、逐块画法、ERC 修复、PNG 自检 | D1 + D3(`erc`) + 目视记录 |
+| `references/pcb-playbook.md` | 结构先行、布局、线宽分级、DRC、导出与渲染图自检 | D2 + D3(`drc`/`netlist`) + D4(`bom`) + 目视记录 |
+| `references/autoroute-spec.md` | 自动布线参数/轮询取消、衡量口径、分级与回退、视觉自检清单 | `autoroute.*` 实测摘要 + `artifacts/autoroute.json`；不替代 D3 |
+| `references/checklists.md` | 阶段验收与证据记录 | D1–D5 全量 + 自动取证入口 |
 | `kb/rules.json` | 规则编号、check_type、阈值说明 | `qa.py` 按编号实现 |
 
 新增一条规范时先问：**能不能变成一条 QA 检查？** 能就进 `kb/rules.json` + `wishboard/qa.py` 并写测试；不能（审美、经验）才留在 playbook 里当技巧。

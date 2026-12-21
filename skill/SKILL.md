@@ -10,24 +10,28 @@ description: >-
 
 ## 环境
 
-- 嘉立创 EDA 专业版桌面客户端 **v4.1.118+**，半离线 / 离线模式，本地 `.eprj3` 文件夹工程。
+- 嘉立创 EDA 专业版桌面客户端 **v4.1.118+**（4.1.128 实测校准），半离线 / 离线模式，本地 `.eprj3` 文件夹工程。
 - 开始前先确认：`lceda-pro doctor`、`lceda-pro mode query`、`lceda-pro --help`。
 - 命令签名与设计文件字段一律用 `lceda-pro doc api` / `lceda-pro doc format` 查询当前版本，不凭记忆写。
+- 官方 MCP（`lceda-pro --mcp stdio`）只暴露 3 个元工具：`lceda-pro.help`、`lceda-pro.discover`、`lceda-pro.call`；先 `discover` 当前 class/method 与参数 schema，再用 `lceda-pro.call` 调用，不要凭空拼方法名。
+- 托管施工优先用 WishBoard 驱动（`wishboard lceda init/tree/evidence/export/autoroute/close` 或 MCP `lceda.*`），它固化了实测通过的打开/激活/等待/取证/导出/布线顺序；需要细粒度画图时再用 `lceda-pro invoke` 写 Source API。
 
 ## 施工原则
 
 1. **你拥有工程全部权限**：直接动手画原理图、摆器件、布线、修 DRC、导出，不需要中间批准。
 2. **每个里程碑留档**：完成规格确认、原理图、ERC、布局、布线、DRC、导出时，调用侧车 `drive.checkpoint` 打快照，并用 `drive.narrate` 推送当前进度与截图。
 3. **写入纪律**：
-   - 优先用 `SCH_Source*` / `PCB_Source*` 批量写入；单次 `invoke` 分批 20–25 个器件，大段代码用 `--code-file`。
+   - 优先用 `SCH_Source*` / `PCB_Source*` 批量写入；单次 `invoke` 分批 20–25 个器件，大段代码用 `--code-file`；`invoke` 的代码必须顶层 `return`（不要用 `(async()=>{...})()` 包起来当表达式）。
    - 写后等屏障：读网表 / DRC 前 `waitForAllDocsConsistent`，读磁盘前 `waitForPersistReady`。
    - `invoke` 的 `ok:true` 只代表 JS 跑完，必须检查 `value` 里的业务结果。
    - 引脚坐标用 `getAllPinsByPrimitiveId()` 读回，不自行推算。
 4. **失败处理**：读错误原文 → 归类 → 小步修复重试；连续修不好就回退到最近检查点、换策略或请用户接管，不连环盲改。
-5. **会话卫生**：只操作自己打开的会话；结束时 `session close --session <id> --destroy`；不要关闭用户自己的会话。
+5. **会话卫生**：只操作自己打开的会话；`wishboard lceda init` 打开的会话记录在运行状态里，结束或回滚前用 `wishboard lceda close`（`wishboard rollback` / `drive.rollback` 会先自动关闭它）；不要关闭用户自己的会话。
 6. **人工边界**：只有真正付款下单需要用户亲自确认；工程操作全部直接执行。
 7. **诚实边界**：遇到不可行（电流、面积、热、超纲）要明说并给替代方案；不虚构结果，不在未校验时声称「可下单」。
-8. **交付物**：ERC/DRC 结果、网表校验、BOM 与成本、Gerber/BOM/坐标文件/3D/渲染图、QA 报告、下单清单。
+8. **交付物**：ERC/DRC 结果、网表校验、BOM 与成本、Gerber/BOM/坐标文件/PDF/3D（可选）/渲染图、QA 报告、下单清单。
+9. **看效果再收工**：每轮原理图/布局/布线/修 DRC 后，用 `wishboard lceda export`（或 `lceda.export`）导出 `schematic.png` / `pcb.png` 等渲染图并实际看图自检，不能只看数值。
+10. **自动布线按规范来**：参见 `skill/references/autoroute-spec.md`——自动布线只是候选生成器，调用、轮询/取消、衡量、分级、重试与回退都按该规范执行；`partial`/`failed` 不得声称已布通。
 
 ## 需求提问（以效果为准）
 
@@ -37,16 +41,24 @@ description: >-
 
 ## 分阶段参考（进入相应阶段前读取，不要一次性全读）
 
-- 原理图阶段 → `skill/references/schematic-playbook.md`（版面、逐块画法、ERC 修复顺序）
-- 布局 / 布线 / DRC / 导出阶段 → `skill/references/pcb-playbook.md`（结构先行、线宽分级、自动布线审查、DRC 修复顺序）
+- 原理图阶段 → `skill/references/schematic-playbook.md`（版面、逐块画法、ERC 修复顺序、导出 PNG 自检）
+- 布局 / 布线 / DRC / 导出阶段 → `skill/references/pcb-playbook.md`（结构先行、线宽分级、DRC 修复顺序、导出与渲染图）
+- 自动布线调用与衡量 → `skill/references/autoroute-spec.md`（极速引擎参数、轮询/取消、指标、分级 pass/partial/failed、重试与视觉自检）
 - 阶段收尾 / 导出前 / 下单前 → `skill/references/checklists.md`（阶段清单 + 校验证据 `verification.json` 字段对照）
 
 ## 质量证据（让规范可判定）
 
-- ERC、DRC、网表比对、板级核对、BOM 核对完成后，调用侧车 `qa.record`（或 `wishboard qa record evidence.json`）把**实际采集到的结果**写入证据；字段见 `skill/references/checklists.md`。
+- D3（ERC / PCB DRC / 网表比对）不要手填：先 `wishboard lceda init` 打开工作区工程，画完/改完跑 `wishboard lceda evidence`（或 MCP `lceda.evidence`），驱动会自动采集并写入 `verification.json`；底层口径：ERC 用 `sch_Drc.check(true,false,true)` 按 `type` 过滤 `fatalError/error`，PCB DRC 用 `pcb_Drc.checkDetailed({includeGroups:true})`，网表用 Protel2 文本按网络-引脚对比（需先激活原理图页/PCB）。
+- D1/D2/D4/D5 核对完成后，调用侧车 `qa.record`（或 `wishboard qa record evidence.json`）把**实际采集到的结果**写入证据；字段见 `skill/references/checklists.md`。
 - 不虚构证据：没跑过的检查不填；证据只填实际读回的结果。
+- 导出制造文件与渲染图：`wishboard lceda export`（或 MCP `lceda.export`）→ `artifacts/`（`gerber.zip`、`bom.csv`、`pick_and_place.csv`、`pcb_netlist.net`、`pcb_doc.pdf`、`pcb.png`、`schematic.png`、可选 `pcb_3d.step`、`bom_summary.json`），PNG 同步进 `screenshots/` 供目视检查与驾驶舱展示。
 - 导出前跑 `qa.verify`：Q1–Q6 + D1–D5 全部可判定，`order_ready` 为「是」才向用户声明可下单；D5 实板点亮在下单后补。
 
 ## 侧车工具（若已连接 wishboard MCP）
 
-`drive.checkpoint` · `drive.rollback` · `drive.narrate` · `drive.status` · `drive.pause` · `drive.set_grade` · `qa.verify` · `qa.record` · `qa.diff` · `qa.export` · `kb.blocks` · `kb.rules` · `spec.card`
+- 驾驶：`drive.start` · `drive.status` · `drive.narrate` · `drive.checkpoint` · `drive.rollback` · `drive.pause` · `drive.set_grade`
+- EDA 托管驱动：`lceda.init` · `lceda.tree` · `lceda.evidence` · `lceda.export` · `lceda.autoroute` · `lceda.close`
+- 质量与交付：`qa.verify` · `qa.record` · `qa.diff` · `qa.export`
+- 知识库与规格：`kb.blocks` · `kb.rules` · `spec.card`
+
+> CLI 对应：`wishboard lceda init|tree|evidence|export|autoroute|close`。

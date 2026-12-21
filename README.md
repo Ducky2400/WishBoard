@@ -12,22 +12,23 @@ WishBoard 是挂在主流 Agent 平台上的扩展套件，不是又一个画图
 - **WishBoard 是仪表盘、黑匣子和安全网**：事件遥测、检查点与回滚、看门狗校验、QA 报告与交付物打包、旁观驾驶舱。
 - **唯一保留的人工点击**是真正花钱的付款下单（可配置为停在最后一步、由人确认）。
 
-## 当前状态（v0.1 MVP）
+## 当前状态（v0.1 MVP + P0/P1 编排驱动）
 
 | 模块 | 状态 |
 |---|---|
 | `wishboard` 包：`lceda` 驱动（doctor / mode / open / invoke / session / doc / format validate） | ✅ 已实现（按官方 CLI 文档封装，子进程管道读取 JSON 信封） |
+| 托管编排驱动（`wishboard/driver.py`）：工作区骨架 `.eprj3` 建工程、文档树与就绪等待、画布激活、ERC/DRC/网表自动取证、制造文件与渲染图导出、自动布线量化分级 | ✅ 已实现（4.1.128 实测校准；CLI `wishboard lceda init/tree/evidence/export/autoroute/close`） |
 | 托管运行状态与事件时间线（`runs/<id>/events.jsonl`） | ✅ 已实现 |
-| 检查点快照 / 回滚 / 校验（`checkpoint`） | ✅ 已实现 |
+| 检查点快照 / 回滚 / 校验（`checkpoint`；回滚前自动关闭本次运行的 EDA 会话，避免编辑器反向覆盖） | ✅ 已实现 |
 | 看门狗（状态、工作区、检查点、事件流、可注入 EDA 探针） | ✅ 已实现 |
-| QA 报告 / 校验证据 / 检查点 diff / 交付物打包导出（zip） | ✅ 已实现：Q1–Q6 留档检查 + D1–D5 证据检查（ERC/DRC/网表、板级、BOM、实板）与「下单就绪」判定 |
+| QA 报告 / 校验证据 / 检查点 diff / 交付物打包导出（zip） | ✅ 已实现：Q1–Q6 留档检查 + D1–D5 证据检查（ERC/DRC/网表、板级、BOM、实板）与「下单就绪」判定；D3 可由 `lceda evidence` 自动采集 |
 | BoardSpec：10 个 A 类必答字段、充分性门、冲突规则、决策卡 | ✅ 已实现 |
-| MCP stdio 侧车（`drive.*` / `qa.*` / `kb.*` / `spec.card`，14 个工具） | ✅ 已实现 |
+| MCP stdio 侧车（`drive.*` / `lceda.*` / `qa.*` / `kb.*` / `spec.card`，20 个工具） | ✅ 已实现 |
 | 本地旁观驾驶舱（SSE 动作流、检查点时间线、截图、暂停/继续/回滚） | ✅ 已实现 |
-| 施工规范：`skill/SKILL.md` + `skill/references/`（原理图 / PCB 手册 + 阶段清单） | ✅ 已实现 |
+| 施工规范：`skill/SKILL.md` + `skill/references/`（原理图手册 / PCB 手册 / 自动布线调用与衡量规范 / 阶段清单） | ✅ 已实现 |
 | 参考工法库种子（10 条积木 + 11 条规则，积木均为 unverified 种子） | ✅ 已入库（尚待采集验证） |
 | 5 个测试案例结构 + CI 校验 | ✅ 结构就绪；`transcript` 待真实运行录制 |
-| 聚合透传官方 MCP、HTTP MCP 模式、自动构图/布线驱动、实板验证 | ⏳ 规划中 |
+| 聚合透传官方 MCP、HTTP MCP 模式、从零自动构图/画原理图策略、实板验证 | ⏳ 规划中 |
 
 ## 快速开始
 
@@ -44,21 +45,29 @@ wishboard doctor
 # 3. 新建一次托管运行（可旁观）
 wishboard run start --title "ESP32-C3 温湿度计" --wish "做一块 Type-C 供电的 ESP32-C3 温湿度计，带 OLED 屏，40×30mm 内"
 
-# 4. 过程中的动作播报 / 阶段 / 里程碑检查点
+# 4. 打开工作区工程（生成最小 .eprj3 骨架 + headless 会话，不写全局工程目录）
+wishboard lceda init
+
+# 5. 过程播报 / 阶段 / 里程碑检查点
 wishboard narrate "正在放置 U1 ESP32-C3-MINI" --stage schematic
 wishboard checkpoint create schematic_built --note "原理图首版"
 wishboard checkpoint list
 
-# 5. 打开旁观驾驶舱（默认 http://127.0.0.1:8765/）
+# 6. 自动取证 / 自动布线 / 导出（含渲染图，智能体看图自检）
+wishboard lceda evidence      # ERC + PCB DRC + Protel2 网表比对 → 自动写入 D3 证据
+wishboard lceda autoroute     # 自动建 pre_autoroute 检查点 + 极速布线 + 量测分级（见 autoroute-spec.md）
+wishboard lceda export        # gerber.zip / BOM / 坐标 / 网表 / PDF / pcb.png / schematic.png + BOM 摘要
+
+# 7. 打开旁观驾驶舱（默认 http://127.0.0.1:8765/）
 wishboard dashboard
 
-# 6. 跑偏了？回滚
+# 8. 跑偏了？回滚（会先关闭本次运行的 EDA 会话，回滚后再 lceda init 重开）
 wishboard rollback --to 001
 
-# 7. 记录校验证据（ERC/DRC/网表/板级/BOM，格式见 kb/verification.example.json，字段对照见 skill/references/checklists.md）
+# 9. 记录其余校验证据（D1/D2/D4/D5，格式见 kb/verification.example.json，字段对照见 skill/references/checklists.md）
 wishboard qa record evidence.json
 
-# 8. QA 报告（Q1–Q6 + D1–D5）/ 对比 / 打包导出
+# 10. QA 报告（Q1–Q6 + D1–D5）/ 对比 / 打包导出
 wishboard qa report
 wishboard qa diff 001 002
 wishboard qa export
@@ -74,14 +83,21 @@ wishboard qa export
 |---|---|
 | `drive.start` / `drive.status` | 新建 / 查看运行 |
 | `drive.narrate` | 推送动作字幕（可同时切换阶段） |
-| `drive.checkpoint` / `drive.rollback` | 里程碑快照 / 回滚 |
+| `drive.checkpoint` / `drive.rollback` | 里程碑快照 / 回滚（回滚前自动关闭本次运行的 EDA 会话） |
 | `drive.pause` / `drive.set_grade` | 暂停或继续 / 设置可行性定级 A·B·C |
+| `lceda.init` / `lceda.tree` | 工作区骨架建工程并打开 headless 会话 / 读取板子·原理图·图页·PCB 文档树 |
+| `lceda.evidence` | 自动采集 ERC + PCB DRC + Protel2 网表比对并写入 D3 证据 |
+| `lceda.export` | 导出 Gerber/BOM/坐标/网表/PDF/可选 STEP 与 `pcb.png` / `schematic.png`（同步 `screenshots/`），解析 BOM 摘要 |
+| `lceda.autoroute` | 按规范调用极速自动布线：检查点 + 轮询/取消 + 飞线/DRC/线长/过孔/线宽量测 + `pass/partial/failed` 分级 + 截图 |
+| `lceda.close` | 关闭本次运行打开的 lceda-pro 会话（不碰用户自己的会话） |
 | `qa.verify` / `qa.record` | 看门狗 + QA 报告（含 D1–D5 证据检查）/ 记录校验证据到 `verification.json` |
 | `qa.diff` / `qa.export` | 检查点对比 / 打包交付（含 REPORT.md、verification.json） |
 | `kb.blocks` / `kb.rules` | 参考积木 / 质量规则 |
 | `spec.card` | 根据 BoardSpec 生成缺口决策卡 |
 
-`skill/SKILL.md` 是给宿主 Agent 的施工纪律（也强调：AI 全权操作工程、里程碑留档、运行时查 API、写后等屏障）；`skill/references/` 按阶段渐进加载三册：`schematic-playbook.md`（原理图规范与技巧）、`pcb-playbook.md`（布局/布线/DRC 规范与技巧）、`checklists.md`（阶段清单 + `verification.json` 证据字段对照）。规范尽量配一个可判定检查：硬规则在 `kb/rules.json` + `wishboard/qa.py`（D1–D5），纯经验技巧留在手册里。
+> 官方 `lceda-pro --mcp stdio` 只暴露 3 个元工具：`lceda-pro.help` / `lceda-pro.discover` / `lceda-pro.call`；宿主先 `discover` 查当前 class/method 与参数 schema，再 `call`。
+
+`skill/SKILL.md` 是给宿主 Agent 的施工纪律（也强调：AI 全权操作工程、里程碑留档、运行时查 API、写后等屏障、看效果再收工）；`skill/references/` 按阶段渐进加载四册：`schematic-playbook.md`（原理图规范、ERC 与 PNG 自检）、`pcb-playbook.md`（布局/DRC/导出规范）、`autoroute-spec.md`（自动布线调用方式、衡量口径、分级与回退）、`checklists.md`（阶段清单 + `verification.json` 证据字段对照）。规范尽量配一个可判定检查：硬规则在 `kb/rules.json` + `wishboard/qa.py`（D1–D5），纯经验技巧留在手册里。
 
 ### BoardSpec 与决策卡
 
@@ -129,7 +145,7 @@ wishboard spec check spec.json                            # 充分性 / 冲突 /
 
 | 项目 | 要求 |
 |---|---|
-| 嘉立创 EDA 专业版桌面客户端 | **v4.1.118+**（CLI 需 4.1.70+，Source API 4.1.83+，落盘等待 4.1.106+，画布一致性等待 4.1.118+） |
+| 嘉立创 EDA 专业版桌面客户端 | **v4.1.118+**（CLI 需 4.1.70+，Source API 4.1.83+，落盘等待 4.1.106+，画布一致性等待 4.1.118+，`PCB_Drc.checkDetailed` / `startAutoRouting` 等待按 4.1.128 实测校准） |
 | 运行模式 | 半离线 / 离线，使用本地 `.eprj3` 文件夹工程 |
 | Python | ≥ 3.10（核心零第三方依赖，测试用 `pytest`；`mcp` SDK 也非必需） |
 | 操作系统 | Windows / macOS / Linux；Windows 下驱动层通过子进程管道读取 CLI 的 JSON 输出（PowerShell 不能直接捕获其标准输出） |
@@ -150,6 +166,7 @@ wishboard case validate --dir cases --replay
 .
 ├── wishboard/               Python 包（核心实现）
 │   ├── lceda.py             官方 lceda-pro CLI 驱动封装
+│   ├── driver.py            托管编排驱动（骨架建工程/激活/ERC·DRC·网表取证/导出/自动布线量化）
 │   ├── runstore.py          运行状态 + 事件时间线
 │   ├── checkpoint.py        检查点快照 / 回滚 / 校验
 │   ├── watchdog.py          看门狗
@@ -161,7 +178,7 @@ wishboard case validate --dir cases --replay
 │   └── cli.py               命令行入口
 ├── skill/
 │   ├── SKILL.md             宿主 Agent 的施工纪律与工作流（常驻）
-│   └── references/          按阶段读取：schematic-playbook.md / pcb-playbook.md / checklists.md
+│   └── references/          按阶段读取：schematic-playbook.md / pcb-playbook.md / autoroute-spec.md / checklists.md
 ├── docs/architecture.md     架构：托管循环、旁观协议、检查点策略、知识库
 ├── kb/                      参考工法库（registry.json / rules.json / verification.example.json，拓展方向）
 ├── spec/                    BoardSpec JSON Schema 与 A 类字段表
