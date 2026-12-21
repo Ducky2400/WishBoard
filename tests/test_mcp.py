@@ -38,6 +38,11 @@ def test_mcp_initialize_list_and_tools(tmp_path):
         {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "kb.blocks", "arguments": {"kind": "functional"}}},
         {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "no.such.tool", "arguments": {}}},
         {"jsonrpc": "2.0", "id": 9, "method": "ping"},
+        {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "qa.record", "arguments": {"evidence": {
+            "erc": {"errors": 0}, "drc": {"errors": 0},
+            "netlist": {"sch_nets": 5, "pcb_nets": 5, "mismatches": 0},
+        }}}},
+        {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "qa.verify", "arguments": {}}},
     ]
     res = _run_mcp(home, msgs)
     # initialize
@@ -45,7 +50,8 @@ def test_mcp_initialize_list_and_tools(tmp_path):
     # tools/list
     names = [t["name"] for t in res[2]["result"]["tools"]]
     for expect in ["drive.start", "drive.checkpoint", "drive.rollback", "drive.narrate", "drive.status",
-                   "drive.pause", "qa.verify", "qa.diff", "qa.export", "kb.blocks", "kb.rules", "spec.card"]:
+                   "drive.pause", "drive.set_grade", "qa.verify", "qa.record", "qa.diff", "qa.export",
+                   "kb.blocks", "kb.rules", "spec.card"]:
         assert expect in names
     # drive.start
     started = json.loads(res[3]["result"]["content"][0]["text"])
@@ -66,6 +72,13 @@ def test_mcp_initialize_list_and_tools(tmp_path):
     # unknown tool → isError
     assert res[8]["result"]["isError"] is True
     assert res[9]["result"] == {}
+    # qa.record
+    rec = json.loads(res[10]["result"]["content"][0]["text"])
+    assert rec["sections"] == ["drc", "erc", "netlist"]
+    # qa.verify：D3 依据记录的证据判定为 pass
+    verify2 = json.loads(res[11]["result"]["content"][0]["text"])
+    d3 = {c["id"]: c for c in verify2["report"]["checks"]}["D3"]
+    assert d3["status"] == "pass" and "网表 5↔5 一致" in d3["detail"]
 
 
 def test_mcp_without_run_returns_error(tmp_path):

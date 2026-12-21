@@ -50,7 +50,7 @@
 |---|---|
 | 检查点与回滚 | `.eprj3` 是纯文本，git 可逐行 diff；改坏回滚成本极低 |
 | 旁路看门狗 | 独立守护进程周期性抽样对象数量、DRC 状态、飞线、工程文件完整性；模型忘了校验也能被发现 |
-| 施工纪律 | 写在 `skill/SKILL.md`：运行时 `doc api` 查签名、写后等屏障、`invoke` 分批 20–25 个、大代码走 `--code-file`、检查 `value`、`session close --destroy` |
+| 施工纪律 | 常驻写在 `skill/SKILL.md`：运行时 `doc api` 查签名、写后等屏障、`invoke` 分批 20–25 个、大代码走 `--code-file`、检查 `value`、`session close --destroy`；画法技巧按阶段加载 `skill/references/`（`schematic-playbook.md`、`pcb-playbook.md`、`checklists.md`），不常驻上下文 |
 | 失败降级 | 连续修不好不硬停，在时间线提示并给选项：回退检查点 / 换策略重试 / 人工接管 |
 | 工作区隔离 | 在独立会话与工作副本上跑，不干扰用户已打开的窗口与工程 |
 
@@ -65,6 +65,21 @@
 - 功能积木（参数化电路 + 端口 + 物料约束）与布局积木（区域、靠边、净空、坐标朝向）分开、独立版本、互相绑定。
 - 每块积木带来源、许可、验证等级 L1/L2/L3、自检用例。
 - **AI 可选参考以降低出错率，也允许超出积木自由发挥**；积木库是拓展方向，首发只内置撑起英雄案例的少量积木。
+- 规范的落位分四层：行为纪律 → `skill/SKILL.md`；画法技巧 → `skill/references/`；硬规则 → `kb/rules.json` + `wishboard/qa.py`（`check_type`: `auto` 离线判定 / `lceda` 需回读 EDA / `manual` 人工留档）；已验证范例 → `kb/registry.json`。平台 API 签名不落库，运行时查 `doc api`。
+
+## 6.1 校验证据与 D 系列检查
+
+D1–D5 的判定依据是运行目录下的 `verification.json`（AI 在 ERC/DRC、网表比对、板级核对、BOM 核对后，用 `qa.record` 或 `wishboard qa record evidence.json` 写入，深合并、可分批）：
+
+| 规则 | 判定 | 证据字段 |
+|---|---|---|
+| D1 电路 | 规格驱动最小规则集：USB-C 受电→CC 5.1k 下拉；锂电→充电管理；I2C 外设→上拉且地址无冲突 | `board.usb_cc_pulldown_5k1` / `board.lipo_charger_present` / `board.i2c_pullups_present` / `board.i2c_address_conflict` |
+| D2 PCB | 连接器靠边、去耦就近、线宽分级；按 spec 追加安装孔数量、无线模组天线净空、外形不超尺寸上限 | `board.connectors_on_edge` / `board.decoupling_near_pins` / `board.trace_widths_ok` / `board.mounting_holes` / `board.antenna_keepout` / `board.outline_mm` |
+| D3 可制造 | ERC 0 错、DRC 0 错、网表一致（`sch_nets == pcb_nets > 0` 且 `mismatches == 0`） | `erc.errors` / `drc.errors` / `netlist.*` |
+| D4 可采购 | 全为可购立创料号、无缺货、有替代料、成本不超预算（预算缺省取 spec 档位） | `bom.*` |
+| D5 实物 | 实板点亮人工留档（`manual`，缺省 warn 不阻塞下单；记为 fail 则阻塞） | `bringup.lit` / `bringup.note` |
+
+证据缺失给 `warn`、不假装通过；证据不达标给 `fail`。QA 报告同时在 Q1–Q6 与 D1–D5 基础上给出 `order_ready`（定级 A、Q1–Q6 与 D1–D4 全 pass、D5 非 fail）。D1/D2 是规格驱动的最小可判定集，电路正确性的长尾仍需对照手册/参考设计核对。
 
 ## 7. 质量五维
 
@@ -77,8 +92,8 @@
 ## 8. 工具面
 
 - **透传**：官方 `lceda-pro --mcp` 的编辑器工具原样交给模型；
-- **驾驶层**：`drive.checkpoint`、`drive.rollback`、`drive.narrate`、`drive.status`、`drive.pause`；
-- **质量与交付层**：`qa.verify`、`qa.diff`、`qa.export`；
+- **驾驶层**：`drive.checkpoint`、`drive.rollback`、`drive.narrate`、`drive.status`、`drive.pause`、`drive.set_grade`；
+- **质量与交付层**：`qa.verify`、`qa.record`、`qa.diff`、`qa.export`；
 - **知识库**：`kb.blocks`、`kb.rules`。
 
 ## 9. 接入拓扑
@@ -96,8 +111,9 @@
 | 检查点快照 / 回滚 / 哈希校验 | `wishboard/checkpoint.py` |
 | 看门狗（可注入 EDA 探针） | `wishboard/watchdog.py` |
 | BoardSpec、A 类字段、冲突规则、决策卡 | `wishboard/spec.py` |
-| QA 报告、检查点 diff、交付打包 | `wishboard/qa.py` |
+| QA 报告（Q1–Q6 + D1–D5 证据检查）、证据记录、检查点 diff、交付打包 | `wishboard/qa.py` + `kb/rules.json` + `kb/verification.example.json` |
 | 参考工法库与规则加载 | `wishboard/kb.py` + `kb/*.json` |
+| 施工规范：常驻纪律 + 分阶段手册 + 阶段清单/证据字段 | `skill/SKILL.md` + `skill/references/{schematic-playbook,pcb-playbook,checklists}.md` |
 | MCP 侧车（drive.* / qa.* / kb.* / spec.card） | `wishboard/mcp_server.py` |
 | 旁观驾驶舱（本地网页 + SSE） | `wishboard/dashboard.py` |
 | CLI 入口 | `wishboard/cli.py` |

@@ -20,11 +20,12 @@ WishBoard 是挂在主流 Agent 平台上的扩展套件，不是又一个画图
 | 托管运行状态与事件时间线（`runs/<id>/events.jsonl`） | ✅ 已实现 |
 | 检查点快照 / 回滚 / 校验（`checkpoint`） | ✅ 已实现 |
 | 看门狗（状态、工作区、检查点、事件流、可注入 EDA 探针） | ✅ 已实现 |
-| QA 报告 / 检查点 diff / 交付物打包导出（zip） | ✅ 已实现 |
+| QA 报告 / 校验证据 / 检查点 diff / 交付物打包导出（zip） | ✅ 已实现：Q1–Q6 留档检查 + D1–D5 证据检查（ERC/DRC/网表、板级、BOM、实板）与「下单就绪」判定 |
 | BoardSpec：10 个 A 类必答字段、充分性门、冲突规则、决策卡 | ✅ 已实现 |
-| MCP stdio 侧车（`drive.*` / `qa.*` / `kb.*` / `spec.card`，13 个工具） | ✅ 已实现 |
+| MCP stdio 侧车（`drive.*` / `qa.*` / `kb.*` / `spec.card`，14 个工具） | ✅ 已实现 |
 | 本地旁观驾驶舱（SSE 动作流、检查点时间线、截图、暂停/继续/回滚） | ✅ 已实现 |
-| 参考工法库种子（9 条积木 + 11 条质量规则，均为 unverified 种子） | ✅ 已入库（尚待采集验证） |
+| 施工规范：`skill/SKILL.md` + `skill/references/`（原理图 / PCB 手册 + 阶段清单） | ✅ 已实现 |
+| 参考工法库种子（10 条积木 + 11 条规则，积木均为 unverified 种子） | ✅ 已入库（尚待采集验证） |
 | 5 个测试案例结构 + CI 校验 | ✅ 结构就绪；`transcript` 待真实运行录制 |
 | 聚合透传官方 MCP、HTTP MCP 模式、自动构图/布线驱动、实板验证 | ⏳ 规划中 |
 
@@ -54,7 +55,10 @@ wishboard dashboard
 # 6. 跑偏了？回滚
 wishboard rollback --to 001
 
-# 7. QA 报告 / 对比 / 打包导出
+# 7. 记录校验证据（ERC/DRC/网表/板级/BOM，格式见 kb/verification.example.json，字段对照见 skill/references/checklists.md）
+wishboard qa record evidence.json
+
+# 8. QA 报告（Q1–Q6 + D1–D5）/ 对比 / 打包导出
 wishboard qa report
 wishboard qa diff 001 002
 wishboard qa export
@@ -72,11 +76,12 @@ wishboard qa export
 | `drive.narrate` | 推送动作字幕（可同时切换阶段） |
 | `drive.checkpoint` / `drive.rollback` | 里程碑快照 / 回滚 |
 | `drive.pause` / `drive.set_grade` | 暂停或继续 / 设置可行性定级 A·B·C |
-| `qa.verify` / `qa.diff` / `qa.export` | 看门狗 + QA 报告 / 检查点对比 / 打包交付 |
+| `qa.verify` / `qa.record` | 看门狗 + QA 报告（含 D1–D5 证据检查）/ 记录校验证据到 `verification.json` |
+| `qa.diff` / `qa.export` | 检查点对比 / 打包交付（含 REPORT.md、verification.json） |
 | `kb.blocks` / `kb.rules` | 参考积木 / 质量规则 |
 | `spec.card` | 根据 BoardSpec 生成缺口决策卡 |
 
-`skill/SKILL.md` 是给宿主 Agent 的施工纪律（也强调：AI 全权操作工程、里程碑留档、运行时查 API、写后等屏障）。
+`skill/SKILL.md` 是给宿主 Agent 的施工纪律（也强调：AI 全权操作工程、里程碑留档、运行时查 API、写后等屏障）；`skill/references/` 按阶段渐进加载三册：`schematic-playbook.md`（原理图规范与技巧）、`pcb-playbook.md`（布局/布线/DRC 规范与技巧）、`checklists.md`（阶段清单 + `verification.json` 证据字段对照）。规范尽量配一个可判定检查：硬规则在 `kb/rules.json` + `wishboard/qa.py`（D1–D5），纯经验技巧留在手册里。
 
 ### BoardSpec 与决策卡
 
@@ -149,14 +154,16 @@ wishboard case validate --dir cases --replay
 │   ├── checkpoint.py        检查点快照 / 回滚 / 校验
 │   ├── watchdog.py          看门狗
 │   ├── spec.py              BoardSpec / A 类字段 / 冲突规则 / 决策卡
-│   ├── qa.py                QA 报告 / diff / 导出
+│   ├── qa.py                QA 报告（Q1–Q6 + D1–D5 证据检查）/ 证据记录 / diff / 导出
 │   ├── kb.py                知识库加载
 │   ├── mcp_server.py        极简 MCP stdio 服务器
 │   ├── dashboard.py         本地旁观驾驶舱（ThreadingHTTPServer + SSE）
 │   └── cli.py               命令行入口
-├── skill/SKILL.md           宿主 Agent 的施工纪律与工作流
+├── skill/
+│   ├── SKILL.md             宿主 Agent 的施工纪律与工作流（常驻）
+│   └── references/          按阶段读取：schematic-playbook.md / pcb-playbook.md / checklists.md
 ├── docs/architecture.md     架构：托管循环、旁观协议、检查点策略、知识库
-├── kb/                      参考工法库（registry.json / rules.json，拓展方向）
+├── kb/                      参考工法库（registry.json / rules.json / verification.example.json，拓展方向）
 ├── spec/                    BoardSpec JSON Schema 与 A 类字段表
 ├── cases/                   可运行测试案例（case.json × 5）
 ├── configs/mcp/             各宿主 MCP 配置示例

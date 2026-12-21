@@ -39,6 +39,24 @@ def test_cli_full_local_flow(tmp_path):
     p = _cli(home, "qa", "report")
     assert p.returncode == 0, p.stderr
     assert "QA 报告" in p.stdout
+    assert "下单就绪" in p.stdout
+    assert "D3" in p.stdout and "缺证据" in p.stdout
+
+    evidence = tmp_path / "evidence.json"
+    evidence.write_text(json.dumps({
+        "erc": {"errors": 0}, "drc": {"errors": 0},
+        "netlist": {"sch_nets": 8, "pcb_nets": 8, "mismatches": 0},
+        "bom": {"all_lcsc": True, "unavailable": [], "alternatives": True, "cost_cny": 30},
+    }), encoding="utf-8")
+    p = _cli(home, "qa", "record", str(evidence))
+    assert p.returncode == 0, p.stderr
+    assert "verify_record" in p.stdout or "updated_at" in p.stdout
+    p = _cli(home, "qa", "report")
+    assert p.returncode == 0, p.stderr
+    assert "ERC 0 错" in p.stdout and "网表 8↔8 一致" in p.stdout
+
+    p = _cli(home, "qa", "record", str(tmp_path / "missing.json"))
+    assert p.returncode == 1
 
     p = _cli(home, "grade", "A")
     assert p.returncode == 0

@@ -5,7 +5,7 @@
 
 工具分组：
 - drive.*  驾驶层（运行、状态、播报、检查点、回滚、暂停）
-- qa.*     质量与交付（报告、diff、打包导出）
+- qa.*     质量与交付（报告与 D1–D5 证据检查、记录校验证据、diff、打包导出）
 - kb.*     知识库（参考积木、质量规则）
 - spec.card BoardSpec 决策卡
 """
@@ -21,7 +21,7 @@ from typing import Any
 from . import __version__
 from .checkpoint import CheckpointError, CheckpointManager
 from .kb import list_blocks, load_rules
-from .qa import QAService
+from .qa import QAError, QAService
 from .runstore import RunNotFoundError, RunStore
 from .spec import decision_card
 from .watchdog import Watchdog
@@ -87,8 +87,19 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "qa.verify",
-        "description": "执行看门狗检查与 QA 报告生成，返回结论与报告 Markdown。",
+        "description": "执行看门狗检查与 QA 报告生成（Q1–Q6 + D1–D5 证据检查），返回结论、下单就绪判定与报告 Markdown。",
         "inputSchema": _schema({"run_id": _RUN}),
+    },
+    {
+        "name": "qa.record",
+        "description": "记录校验证据（ERC/DRC/网表比对/板级核对/BOM/实板点亮）到本次运行的 verification.json，深合并到已有证据；D1–D5 依据这些证据判定。",
+        "inputSchema": _schema({
+            "run_id": _RUN,
+            "evidence": {
+                "type": "object",
+                "description": "证据对象，如 {\"erc\":{\"errors\":0},\"drc\":{\"errors\":0},\"netlist\":{\"sch_nets\":24,\"pcb_nets\":24,\"mismatches\":0}}",
+            },
+        }, ["evidence"]),
     },
     {
         "name": "qa.diff",
@@ -159,6 +170,11 @@ class WishBoardMCP:
             r = self.watchdog.check(rid)
             report = self.qa.report(rid)
             return {"watchdog": r, "report": {k: v for k, v in report.items() if k != "markdown"}, "markdown": report["markdown"]}
+        if name == "qa.record":
+            evidence = args.get("evidence")
+            if not isinstance(evidence, dict):
+                raise ValueError("evidence 必须是 JSON 对象")
+            return self.qa.record(evidence, rid)
         if name == "qa.diff":
             return self.qa.diff(rid, args.get("a"), args.get("b"))
         if name == "qa.export":
@@ -202,7 +218,7 @@ class WishBoardMCP:
                     "content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False, default=str)}],
                     "isError": False,
                 }
-            except (RunNotFoundError, CheckpointError, KeyError, ValueError, TypeError) as exc:
+            except (RunNotFoundError, CheckpointError, QAError, KeyError, ValueError, TypeError) as exc:
                 result = {"content": [{"type": "text", "text": f"{type(exc).__name__}: {exc}"}], "isError": True}
             except Exception as exc:  # noqa: BLE001
                 result = {"content": [{"type": "text", "text": f"内部错误: {exc}\n{traceback.format_exc(limit=3)}"}], "isError": True}

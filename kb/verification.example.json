@@ -1,0 +1,38 @@
+{
+  "_comment": "verification.json 格式示例。数值仅为占位示意，不是实测结果；真实运行时由 AI/脚本按实际 ERC/DRC/BOM 结果记录。实板点亮后再补 bringup 段。",
+  "erc": {
+    "errors": 0,
+    "warnings": 0,
+    "source": "lceda-pro 原理图 ERC"
+  },
+  "drc": {
+    "errors": 0,
+    "warnings": 0,
+    "source": "lceda-pro PCB DRC（含原理图↔PCB 网表比对）"
+  },
+  "netlist": {
+    "sch_nets": 24,
+    "pcb_nets": 24,
+    "mismatches": 0,
+    "source": "原理图与 PCB 网表比对"
+  },
+  "board": {
+    "usb_cc_pulldown_5k1": true,
+    "lipo_charger_present": false,
+    "i2c_pullups_present": true,
+    "i2c_address_conflict": false,
+    "connectors_on_edge": true,
+    "mounting_holes": 2,
+    "antenna_keepout": true,
+    "decoupling_near_pins": true,
+    "trace_widths_ok": true,
+    "outline_mm": [38, 28]
+  },
+  "bom": {
+    "all_lcsc": true,
+    "unavailable": [],
+    "alternatives": true,
+    "cost_cny": 42.5,
+    "budget_cny": 50
+  }
+}

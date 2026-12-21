@@ -13,7 +13,7 @@ from .checkpoint import CheckpointError, CheckpointManager
 from .config import home_dir
 from .kb import list_blocks, load_rules
 from .lceda import LcedaClient, LcedaError
-from .qa import QAService
+from .qa import QAError, QAService
 from .runstore import RunNotFoundError, RunStore
 from .spec import (
     A_FIELDS,
@@ -184,6 +184,23 @@ def cmd_qa(args) -> int:
         report = svc.report(args.run)
         print(report["markdown"])
         return 0
+    if args.qa_cmd == "record":
+        p = Path(args.file)
+        if not p.is_file():
+            print(f"错误: 找不到证据文件 {p}", file=sys.stderr)
+            return 1
+        try:
+            payload = json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            print(f"错误: 证据文件不是合法 JSON — {exc}", file=sys.stderr)
+            return 1
+        try:
+            res = svc.record(payload, args.run)
+        except QAError as exc:
+            print(f"错误: {exc}", file=sys.stderr)
+            return 1
+        _print(res)
+        return 0
     if args.qa_cmd == "diff":
         res = svc.diff(args.run, args.a, args.b)
         _print(res)
@@ -252,7 +269,7 @@ def cmd_kb(args) -> int:
     if args.kb_cmd == "rules":
         rules = load_rules().get("rules", [])
         for r in rules:
-            print(f"{r['id']:3s} [{r.get('group', '')}] {r.get('title', '')}")
+            print(f"{r['id']:3s} [{r.get('group', '')}/{r.get('check_type', '-')}] {r.get('title', '')}")
         return 0
     return 2
 
@@ -413,6 +430,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_qa = sub.add_parser("qa", help="QA 报告 / diff / 导出")
     qa_sub = p_qa.add_subparsers(dest="qa_cmd", required=True)
     q = qa_sub.add_parser("report")
+    q.add_argument("--run", default=None)
+    q.set_defaults(func=cmd_qa)
+    q = qa_sub.add_parser("record", help="把校验证据（ERC/DRC/网表/板级/BOM/实板）合并写入 verification.json")
+    q.add_argument("file", help="证据 JSON 文件，格式见 kb/verification.example.json")
     q.add_argument("--run", default=None)
     q.set_defaults(func=cmd_qa)
     q = qa_sub.add_parser("diff")

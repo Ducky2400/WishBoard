@@ -35,4 +35,19 @@
 - 编辑器版本升级会导致符号/封装变化，需按哈希重新采集；
 - 真正耗时的是人工核对与打样验证，所以首发只内置撑起英雄案例的少量积木。
 
-> 状态：规划中。后续补充积木清单格式（manifest）与校验脚本。
+## 规则与校验证据（rules.json v2）
+
+`kb/rules.json` 中每条规则带 `check_type`：
+
+| check_type | 含义 | 例子 |
+|---|---|---|
+| `auto` | 侧车离线判定，依据本次运行的 `verification.json` 证据 | D1、D2、D4 |
+| `lceda` | 需要调用 `lceda-pro` 采集 ERC/DRC/网表比对结果后再记录 | D3 |
+| `manual` | 人工或实板留档 | Q6 定级、D5 实板点亮 |
+
+- 证据文件：`.wishboard/runs/<run_id>/verification.json`，用 `wishboard qa record evidence.json` 或 MCP `qa.record` 分批深合并写入；**只填实际采集到的结果，不虚构**。
+- 格式示例：`kb/verification.example.json`（数值仅占位示意）；字段与判定对照：`skill/references/checklists.md`。
+- D1/D2 是规格驱动的最小可判定规则集，不是全电路自动验证；未触发的规则不检查，长尾正确性仍需对照手册/参考设计核对。
+- 规则的检查逻辑实现在 `wishboard/qa.py`（`_check_d1` … `_check_d5`），对应测试在 `tests/test_qa.py`。
+
+> 状态：规则（v2）与 D1–D5 检查已实现；积木清单格式（manifest）与校验脚本仍规划中。后续补充积木 manifest 与校验脚本。
