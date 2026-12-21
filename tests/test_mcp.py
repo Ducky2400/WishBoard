@@ -43,6 +43,8 @@ def test_mcp_initialize_list_and_tools(tmp_path):
             "netlist": {"sch_nets": 5, "pcb_nets": 5, "mismatches": 0},
         }}}},
         {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "qa.verify", "arguments": {}}},
+        {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "lceda.close", "arguments": {}}},
+        {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "lceda.tree", "arguments": {}}},
     ]
     res = _run_mcp(home, msgs)
     # initialize
@@ -50,9 +52,12 @@ def test_mcp_initialize_list_and_tools(tmp_path):
     # tools/list
     names = [t["name"] for t in res[2]["result"]["tools"]]
     for expect in ["drive.start", "drive.checkpoint", "drive.rollback", "drive.narrate", "drive.status",
-                   "drive.pause", "drive.set_grade", "qa.verify", "qa.record", "qa.diff", "qa.export",
+                   "drive.pause", "drive.set_grade", "lceda.init", "lceda.tree", "lceda.evidence",
+                   "lceda.export", "lceda.autoroute", "lceda.close", "qa.verify", "qa.record", "qa.diff", "qa.export",
                    "kb.blocks", "kb.rules", "spec.card"]:
         assert expect in names
+    assert len(names) == 20
+    assert len(set(names)) == 20
     # drive.start
     started = json.loads(res[3]["result"]["content"][0]["text"])
     assert started["id"] and started["wish"] == "做一块温湿度计"
@@ -79,6 +84,12 @@ def test_mcp_initialize_list_and_tools(tmp_path):
     verify2 = json.loads(res[11]["result"]["content"][0]["text"])
     d3 = {c["id"]: c for c in verify2["report"]["checks"]}["D3"]
     assert d3["status"] == "pass" and "网表 5↔5 一致" in d3["detail"]
+    # lceda.close：没有打开会话时安全返回 closed=False
+    closed = json.loads(res[12]["result"]["content"][0]["text"])
+    assert closed["closed"] is False
+    # lceda.tree：没有会话时报错而不是假装成功
+    assert res[13]["result"]["isError"] is True
+    assert "lceda.init" in res[13]["result"]["content"][0]["text"]
 
 
 def test_mcp_without_run_returns_error(tmp_path):

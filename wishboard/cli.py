@@ -11,6 +11,16 @@ from pathlib import Path
 from . import __version__
 from .checkpoint import CheckpointError, CheckpointManager
 from .config import home_dir
+from .driver import (
+    DriverError,
+    LcedaDriver,
+    close_tracked_session,
+    run_autoroute,
+    run_close,
+    run_evidence,
+    run_export,
+    run_init,
+)
 from .kb import list_blocks, load_rules
 from .lceda import LcedaClient, LcedaError
 from .qa import QAError, QAService
@@ -162,9 +172,13 @@ def cmd_checkpoint_list(args) -> int:
 
 def cmd_rollback(args) -> int:
     store = RunStore()
+    # 回滚前先关闭本次运行自己的 EDA 会话，避免编辑器双向同步覆盖刚还原的磁盘文件
+    closed = close_tracked_session(store, args.run)
     mgr = CheckpointManager(store)
     res = mgr.rollback(args.run, checkpoint=args.to)
     print(f"已回滚到 {res['checkpoint']}（还原 {res['restored_files']} 个文件）")
+    if closed:
+        print("已先关闭本次运行的 lceda-pro 会话；请重新执行 `wishboard lceda init` 打开回滚后的工程。")
     return 0
 
 
@@ -342,22 +356,53 @@ def cmd_dashboard(args) -> int:
     return 0
 
 
-# --------------------------------------------------------------------------- lceda passthrough
+# --------------------------------------------------------------------------- lceda 驱动 / passthrough
 def cmd_lceda(args) -> int:
     client = LcedaClient()
     try:
         if args.lceda_cmd == "doctor":
-            env = client.doctor()
-        elif args.lceda_cmd == "mode":
-            env = client.mode_query()
-        else:
+            _print(client.doctor().raw)
+            return 0
+        if args.lceda_cmd == "mode":
+            _print(client.mode_query().raw)
+            return 0
+        if args.lceda_cmd == "version":
             print(client.version() or "未知版本")
             return 0
-        _print(env.raw)
-        return 0 if env.ok else 1
-    except LcedaError as exc:
+        store = RunStore()
+        if args.lceda_cmd == "init":
+            res = run_init(store, args.run, name=args.name)
+            _print(res)
+            return 0
+        if args.lceda_cmd == "tree":
+            rid = store.resolve(args.run)
+            state = store.load_state(rid)
+            sid = state.get("session_id")
+            if not sid:
+                raise DriverError("当前运行尚未打开 lceda-pro 会话，请先执行 `wishboard lceda init`")
+            _print(LcedaDriver().wait_project_ready(str(sid), settle_ms=0, wait_ms=8000))
+            return 0
+        if args.lceda_cmd == "evidence":
+            _print(run_evidence(store, args.run, board=args.board))
+            return 0
+        if args.lceda_cmd == "export":
+            _print(run_export(store, args.run, board=args.board, prefix=args.prefix, include_3d=args.include_3d))
+            return 0
+        if args.lceda_cmd == "autoroute":
+            widths = json.loads(args.widths) if args.widths else None
+            res = run_autoroute(
+                store, args.run, board=args.board, mode=args.mode, timeout_s=args.timeout,
+                widths=widths, checkpoint=not args.no_checkpoint,
+            )
+            _print(res)
+            return 0
+        if args.lceda_cmd == "close":
+            _print(run_close(store, args.run))
+            return 0
+    except (LcedaError, DriverError, json.JSONDecodeError) as exc:
         print(f"错误: {exc}", file=sys.stderr)
         return 1
+    return 2
 
 
 # --------------------------------------------------------------------------- parser
@@ -491,11 +536,39 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--verbose", action="store_true")
     s.set_defaults(func=cmd_dashboard)
 
-    p_l = sub.add_parser("lceda", help="调用官方 lceda-pro CLI")
+    p_l = sub.add_parser("lceda", help="lceda-pro 官方 CLI 与管理式编排驱动")
     l_sub = p_l.add_subparsers(dest="lceda_cmd", required=True)
     l_sub.add_parser("doctor").set_defaults(func=cmd_lceda)
     l_sub.add_parser("mode").set_defaults(func=cmd_lceda)
     l_sub.add_parser("version").set_defaults(func=cmd_lceda)
+    s = l_sub.add_parser("init", help="在工作区生成/复用 .eprj3 骨架并打开 headless 会话")
+    s.add_argument("--name", default=None, help="工程名（默认 WishBoard）")
+    s.add_argument("--run", default=None)
+    s.set_defaults(func=cmd_lceda)
+    s = l_sub.add_parser("tree", help="读取当前工程文档树（板子/原理图/图页/PCB）")
+    s.add_argument("--run", default=None)
+    s.set_defaults(func=cmd_lceda)
+    s = l_sub.add_parser("evidence", help="自动采集 ERC/PCB DRC/网表对比并写入 D3 证据")
+    s.add_argument("--board", default=None, help="板子名称 / UUID / PCB 名称（默认第一块完整板）")
+    s.add_argument("--run", default=None)
+    s.set_defaults(func=cmd_lceda)
+    s = l_sub.add_parser("export", help="导出制造文件、PDF、BOM 摘要与 PCB/原理图渲染图")
+    s.add_argument("--board", default=None, help="PCB 名称（可选）")
+    s.add_argument("--prefix", default="wishboard", help="导出文件名前缀")
+    s.add_argument("--3d", dest="include_3d", action="store_true", help="同时导出 3D STEP（较慢）")
+    s.add_argument("--run", default=None)
+    s.set_defaults(func=cmd_lceda)
+    s = l_sub.add_parser("autoroute", help="按规范调用极速自动布线并量化分级")
+    s.add_argument("--board", default=None, help="PCB 名称（可选）")
+    s.add_argument("--mode", choices=["keep", "remove"], default="keep", help="keep=保留已有铜，remove=推倒重布")
+    s.add_argument("--timeout", type=int, default=180, help="作业超时秒数（默认 180）")
+    s.add_argument("--widths", default=None, help='JSON 覆盖默认线宽，如 \'{"signal":10,"power_3v3":16}\'')
+    s.add_argument("--no-checkpoint", action="store_true", help="不自动创建 pre_autoroute 检查点")
+    s.add_argument("--run", default=None)
+    s.set_defaults(func=cmd_lceda)
+    s = l_sub.add_parser("close", help="关闭本次运行打开的 lceda-pro 会话")
+    s.add_argument("--run", default=None)
+    s.set_defaults(func=cmd_lceda)
 
     return p
 
@@ -521,7 +594,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         return int(args.func(args) or 0)
-    except (RunNotFoundError, CheckpointError, LcedaError) as exc:
+    except (RunNotFoundError, CheckpointError, LcedaError, DriverError) as exc:
         print(f"错误: {exc}", file=sys.stderr)
         return 1
 

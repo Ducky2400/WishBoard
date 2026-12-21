@@ -5,6 +5,7 @@
 
 工具分组：
 - drive.*  驾驶层（运行、状态、播报、检查点、回滚、暂停）
+- lceda.*  嘉立创 EDA 托管编排（骨架建工程、文档树、D3 自动取证、导出与渲染图、自动布线量化）
 - qa.*     质量与交付（报告与 D1–D5 证据检查、记录校验证据、diff、打包导出）
 - kb.*     知识库（参考积木、质量规则）
 - spec.card BoardSpec 决策卡
@@ -20,13 +21,24 @@ from typing import Any
 
 from . import __version__
 from .checkpoint import CheckpointError, CheckpointManager
+from .driver import (
+    DriverError,
+    LcedaDriver,
+    close_tracked_session,
+    run_autoroute,
+    run_close,
+    run_evidence,
+    run_export,
+    run_init,
+)
 from .kb import list_blocks, load_rules
+from .lceda import LcedaError
 from .qa import QAError, QAService
 from .runstore import RunNotFoundError, RunStore
 from .spec import decision_card
 from .watchdog import Watchdog
 
-PROTOCOL_VERSION = "2024-11-05"
+PROTOCOL_VERSION = "2025-06-18"
 
 
 def _schema(props: dict[str, Any], required: list[str] | None = None) -> dict:
@@ -122,6 +134,54 @@ TOOLS: list[dict[str, Any]] = [
         "inputSchema": _schema({}),
     },
     {
+        "name": "lceda.init",
+        "description": "在本次运行工作区生成/复用最小 .eprj3 骨架工程，用 lceda-pro 打开 headless 会话并等待工程树就绪；会话 ID 记入运行状态。",
+        "inputSchema": _schema({
+            "run_id": _RUN,
+            "name": {"type": "string", "description": "工程名（默认 WishBoard）"},
+        }),
+    },
+    {
+        "name": "lceda.tree",
+        "description": "读取当前工程文档树：板子、原理图、图页与 PCB 的 UUID/名称，供激活文档与取证选板。",
+        "inputSchema": _schema({"run_id": _RUN}),
+    },
+    {
+        "name": "lceda.evidence",
+        "description": "自动采集 D3 证据：激活原理图页跑 ERC（verbose 过滤 fatalError/error）、激活 PCB 跑 DRC（checkDetailed 优先）、取 Protel2 网表做原理图↔PCB 对比，并写入 verification.json。",
+        "inputSchema": _schema({
+            "run_id": _RUN,
+            "board": {"type": "string", "description": "板子名称 / UUID / PCB 名称，缺省选第一块完整板"},
+        }),
+    },
+    {
+        "name": "lceda.export",
+        "description": "无对话框导出 Gerber/BOM/坐标/网表/PDF/STEP（可选）与 PCB、原理图 PNG 渲染图到 artifacts/，PNG 同步到 screenshots/ 供智能体与旁观者目视检查；解析 BOM 摘要。",
+        "inputSchema": _schema({
+            "run_id": _RUN,
+            "board": {"type": "string", "description": "PCB 名称（可选）"},
+            "prefix": {"type": "string", "default": "wishboard"},
+            "include_3d": {"type": "boolean", "default": False, "description": "同时导出 3D STEP（较慢）"},
+        }),
+    },
+    {
+        "name": "lceda.autoroute",
+        "description": "按规范调用极速自动布线：创建 pre_autoroute 检查点（默认）、作业轮询/取消、量测飞线/DRC/线长/过孔并分级 pass/partial/failed，保存 autoroute.json 与渲染图。",
+        "inputSchema": _schema({
+            "run_id": _RUN,
+            "board": {"type": "string", "description": "PCB 名称（可选）"},
+            "mode": {"type": "string", "enum": ["keep", "remove"], "default": "keep"},
+            "timeout_s": {"type": "integer", "default": 180},
+            "widths": {"type": "object", "description": "覆盖默认线宽 mil：power_5v/power_3v3/gnd/signal"},
+            "checkpoint": {"type": "boolean", "default": True},
+        }),
+    },
+    {
+        "name": "lceda.close",
+        "description": "关闭本次运行打开的 lceda-pro 会话（不会关闭用户自己打开的会话）。",
+        "inputSchema": _schema({"run_id": _RUN}),
+    },
+    {
         "name": "spec.card",
         "description": "根据当前 BoardSpec 计算充分性并生成决策卡（缺失的 A 类必答字段与选项）。",
         "inputSchema": _schema({"spec": {"type": "object", "description": "BoardSpec 对象（fields/answers）"}}, ["spec"]),
@@ -158,6 +218,7 @@ class WishBoardMCP:
         if name == "drive.checkpoint":
             return self.ckpt.create(rid, label=args.get("label") or "milestone", note=args.get("note") or "")
         if name == "drive.rollback":
+            close_tracked_session(self.store, rid)
             return self.ckpt.rollback(rid, checkpoint=args.get("checkpoint"))
         if name == "drive.pause":
             return self.store.set_paused(rid, paused=bool(args.get("paused", True)))
@@ -183,6 +244,35 @@ class WishBoardMCP:
             return {"blocks": list_blocks(args.get("kind"))}
         if name == "kb.rules":
             return load_rules()
+        if name == "lceda.init":
+            return run_init(self.store, rid, name=args.get("name"))
+        if name == "lceda.tree":
+            state = self.store.load_state(rid)
+            sid = state.get("session_id")
+            if not sid:
+                raise DriverError("当前运行尚未打开 lceda-pro 会话，请先调用 lceda.init")
+            return LcedaDriver().wait_project_ready(str(sid), settle_ms=0, wait_ms=8000)
+        if name == "lceda.evidence":
+            return run_evidence(self.store, rid, board=args.get("board"))
+        if name == "lceda.export":
+            return run_export(
+                self.store, rid, board=args.get("board"),
+                prefix=str(args.get("prefix") or "wishboard"),
+                include_3d=bool(args.get("include_3d", False)),
+            )
+        if name == "lceda.autoroute":
+            widths = args.get("widths")
+            if widths is not None and not isinstance(widths, dict):
+                raise ValueError("widths 必须是对象")
+            return run_autoroute(
+                self.store, rid, board=args.get("board"),
+                mode=str(args.get("mode") or "keep"),
+                timeout_s=int(args.get("timeout_s") or 180),
+                widths=widths,
+                checkpoint=bool(args.get("checkpoint", True)),
+            )
+        if name == "lceda.close":
+            return run_close(self.store, rid)
         if name == "spec.card":
             spec = args.get("spec")
             if not isinstance(spec, dict):
@@ -218,7 +308,7 @@ class WishBoardMCP:
                     "content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False, default=str)}],
                     "isError": False,
                 }
-            except (RunNotFoundError, CheckpointError, QAError, KeyError, ValueError, TypeError) as exc:
+            except (RunNotFoundError, CheckpointError, QAError, KeyError, ValueError, TypeError, DriverError, LcedaError) as exc:
                 result = {"content": [{"type": "text", "text": f"{type(exc).__name__}: {exc}"}], "isError": True}
             except Exception as exc:  # noqa: BLE001
                 result = {"content": [{"type": "text", "text": f"内部错误: {exc}\n{traceback.format_exc(limit=3)}"}], "isError": True}

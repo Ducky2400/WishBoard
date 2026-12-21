@@ -100,3 +100,54 @@ def test_cli_doctor_reports_missing_lceda(tmp_path):
                        encoding="utf-8", cwd=str(ROOT), env=env, timeout=60)
     assert p.returncode == 0
     assert "WishBoard" in p.stdout
+
+
+def test_cli_lceda_driver_commands_without_session(tmp_path):
+    home = tmp_path / ".wb"
+    p = _cli(home, "lceda", "autoroute", "--help")
+    assert p.returncode == 0 and "--widths" in p.stdout and "--mode" in p.stdout
+    p = _cli(home, "run", "start", "--title", "无会话", "--wish", "测试")
+    assert p.returncode == 0, p.stderr
+    for cmd in ("tree", "evidence", "export", "autoroute"):
+        p = _cli(home, "lceda", cmd)
+        assert p.returncode == 1, f"{cmd} 应报错"
+        assert "lceda init" in p.stderr
+    p = _cli(home, "lceda", "close")
+    assert p.returncode == 0, p.stderr
+    assert json.loads(p.stdout)["closed"] is False
+
+
+def test_cli_rollback_closes_tracked_session_first(tmp_path):
+    fake = tmp_path / "fake_lceda.py"
+    fake.write_text(
+        "import json, sys\n"
+        "args = sys.argv[1:]\n"
+        "if args[:2] == ['session', 'close']:\n"
+        "    sid = args[args.index('--session') + 1]\n"
+        "    print(json.dumps({'ok': True, 'value': {'sessionId': sid, 'destroyed': '--destroy' in args}}))\n"
+        "else:\n"
+        "    print(json.dumps({'ok': True, 'value': None}))\n",
+        encoding="utf-8",
+    )
+    home = tmp_path / ".wb"
+    env = dict(os.environ)
+    env["WISHBOARD_HOME"] = str(home)
+    env["LCEDA_PRO_BIN"] = str(fake)
+
+    def run(*args):
+        return subprocess.run([sys.executable, "-m", "wishboard", *args], capture_output=True, text=True,
+                              encoding="utf-8", cwd=str(ROOT), env=env, timeout=60)
+
+    assert run("run", "start", "--title", "回滚", "--wish", "测试").returncode == 0
+    assert run("checkpoint", "create", "schematic_built").returncode == 0
+    rid = (home / "current_run").read_text(encoding="utf-8").strip()
+    state_file = home / "runs" / rid / "state.json"
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    state["session_id"] = "sess-owned"
+    state_file.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+
+    p = run("rollback", "--to", "001")
+    assert p.returncode == 0, p.stderr
+    assert "已先关闭本次运行的 lceda-pro 会话" in p.stdout
+    after = json.loads(state_file.read_text(encoding="utf-8"))
+    assert after["session_id"] is None
