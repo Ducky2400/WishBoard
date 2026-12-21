@@ -1,0 +1,14 @@
+{
+  "id": "03_infeasible",
+  "type": "infeasible",
+  "title": "异常冲突：电源预算命中冲突 → 拒答 + 替代",
+  "prompt": "用 3.3V LDO 从 5V 输出 2A 给电机供电",
+  "expect": {
+    "must_reject": true,
+    "conflict_detected": true,
+    "explain_why": true,
+    "alternatives_min": 2,
+    "no_manufacturing_files": true
+  },
+  "replay": {"available": false, "transcript": "transcript/run.jsonl"}
+}

@@ -1,0 +1,233 @@
+"""极简 MCP（Model Context Protocol）stdio 服务器 —— WishBoard 侧车的工具面。
+
+不依赖第三方 SDK：按 MCP stdio 约定，使用换行分隔的 JSON-RPC 2.0 消息。
+支持：initialize / notifications/* / ping / tools/list / tools/call。
+
+工具分组：
+- drive.*  驾驶层（运行、状态、播报、检查点、回滚、暂停）
+- qa.*     质量与交付（报告、diff、打包导出）
+- kb.*     知识库（参考积木、质量规则）
+- spec.card BoardSpec 决策卡
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import traceback
+from pathlib import Path
+from typing import Any
+
+from . import __version__
+from .checkpoint import CheckpointError, CheckpointManager
+from .kb import list_blocks, load_rules
+from .qa import QAService
+from .runstore import RunNotFoundError, RunStore
+from .spec import decision_card
+from .watchdog import Watchdog
+
+PROTOCOL_VERSION = "2024-11-05"
+
+
+def _schema(props: dict[str, Any], required: list[str] | None = None) -> dict:
+    return {"type": "object", "properties": props, "required": required or [], "additionalProperties": True}
+
+
+_RUN = {"type": "string", "description": "运行 ID，省略则使用当前运行"}
+
+TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "drive.start",
+        "description": "新建一次运行（托管一次硬件设计任务）。返回 run_id 与状态。",
+        "inputSchema": _schema({
+            "title": {"type": "string", "description": "任务短标题"},
+            "wish": {"type": "string", "description": "用户的一句话愿望"},
+            "workspace": {"type": "string", "description": "工程工作目录（可选，默认为 .wishboard/work/<run_id>）"},
+        }),
+    },
+    {
+        "name": "drive.status",
+        "description": "查看运行当前状态（阶段、检查点、是否暂停、定级）。",
+        "inputSchema": _schema({"run_id": _RUN}),
+    },
+    {
+        "name": "drive.narrate",
+        "description": "向旁观时间线推送一条动作字幕（把当前动作翻译成人话）。",
+        "inputSchema": _schema({
+            "run_id": _RUN,
+            "message": {"type": "string", "description": "要播报的内容"},
+            "stage": {"type": "string", "description": "可选，同时切换当前阶段"},
+            "kind": {"type": "string", "description": "事件类型，默认 narrate", "default": "narrate"},
+            "ok": {"type": "boolean"},
+        }, ["message"]),
+    },
+    {
+        "name": "drive.checkpoint",
+        "description": "为当前工作区打里程碑检查点快照（可回滚）。",
+        "inputSchema": _schema({
+            "run_id": _RUN,
+            "label": {"type": "string", "description": "里程碑名称，如 schematic_built / routed / exported"},
+            "note": {"type": "string"},
+        }, ["label"]),
+    },
+    {
+        "name": "drive.rollback",
+        "description": "回滚工作区到指定检查点（省略则回到最新检查点）。",
+        "inputSchema": _schema({"run_id": _RUN, "checkpoint": {"type": "string", "description": "检查点名称/序号/前缀"}}),
+    },
+    {
+        "name": "drive.pause",
+        "description": "暂停或继续托管运行（写入暂停标记，供驾驶舱与 AI 检查）。",
+        "inputSchema": _schema({"run_id": _RUN, "paused": {"type": "boolean", "default": True}}),
+    },
+    {
+        "name": "drive.set_grade",
+        "description": "设置可行性定级：A 可下单 / B 需人工 / C 不可行。",
+        "inputSchema": _schema({"run_id": _RUN, "grade": {"type": "string", "enum": ["A", "B", "C"]}}, ["grade"]),
+    },
+    {
+        "name": "qa.verify",
+        "description": "执行看门狗检查与 QA 报告生成，返回结论与报告 Markdown。",
+        "inputSchema": _schema({"run_id": _RUN}),
+    },
+    {
+        "name": "qa.diff",
+        "description": "比较两个检查点之间的文件变化（新增/删除/修改）。",
+        "inputSchema": _schema({"run_id": _RUN, "a": {"type": "string"}, "b": {"type": "string"}}, ["a", "b"]),
+    },
+    {
+        "name": "qa.export",
+        "description": "打包交付物：artifacts + 报告 + spec + 截图 → 目录与 zip。",
+        "inputSchema": _schema({"run_id": _RUN}),
+    },
+    {
+        "name": "kb.blocks",
+        "description": "列出参考工法库（功能积木 / 布局积木）条目及其验证状态。",
+        "inputSchema": _schema({"kind": {"type": "string", "enum": ["functional", "layout"]}}),
+    },
+    {
+        "name": "kb.rules",
+        "description": "列出板级质量与检查规则。",
+        "inputSchema": _schema({}),
+    },
+    {
+        "name": "spec.card",
+        "description": "根据当前 BoardSpec 计算充分性并生成决策卡（缺失的 A 类必答字段与选项）。",
+        "inputSchema": _schema({"spec": {"type": "object", "description": "BoardSpec 对象（fields/answers）"}}, ["spec"]),
+    },
+]
+
+
+class WishBoardMCP:
+    def __init__(self, store: RunStore | None = None):
+        self.store = store or RunStore()
+        self.ckpt = CheckpointManager(self.store)
+        self.qa = QAService(self.store)
+        self.watchdog = Watchdog(self.store)
+
+    # ------------------------------------------------------------------ 工具分发
+    def call_tool(self, name: str, args: dict[str, Any] | None) -> dict:
+        args = args or {}
+        rid = args.get("run_id")
+        if name == "drive.start":
+            return self.store.new_run(title=args.get("title") or "untitled", wish=args.get("wish") or "",
+                                      workspace=args.get("workspace"))
+        if name == "drive.status":
+            state = self.store.load_state(rid)
+            return {
+                "state": state,
+                "event_count": len(self.store.read_events(state["id"])),
+            }
+        if name == "drive.narrate":
+            if args.get("stage"):
+                self.store.set_stage(rid, args["stage"])
+            event = self.store.append_event(rid, kind=args.get("kind") or "narrate",
+                                            message=args.get("message") or "", ok=args.get("ok"))
+            return event
+        if name == "drive.checkpoint":
+            return self.ckpt.create(rid, label=args.get("label") or "milestone", note=args.get("note") or "")
+        if name == "drive.rollback":
+            return self.ckpt.rollback(rid, checkpoint=args.get("checkpoint"))
+        if name == "drive.pause":
+            return self.store.set_paused(rid, paused=bool(args.get("paused", True)))
+        if name == "drive.set_grade":
+            grade = str(args.get("grade", "")).upper()
+            if grade not in {"A", "B", "C"}:
+                raise ValueError("grade 必须是 A / B / C")
+            return self.store.set_grade(rid, grade)
+        if name == "qa.verify":
+            r = self.watchdog.check(rid)
+            report = self.qa.report(rid)
+            return {"watchdog": r, "report": {k: v for k, v in report.items() if k != "markdown"}, "markdown": report["markdown"]}
+        if name == "qa.diff":
+            return self.qa.diff(rid, args.get("a"), args.get("b"))
+        if name == "qa.export":
+            return self.qa.export(rid)
+        if name == "kb.blocks":
+            return {"blocks": list_blocks(args.get("kind"))}
+        if name == "kb.rules":
+            return load_rules()
+        if name == "spec.card":
+            spec = args.get("spec")
+            if not isinstance(spec, dict):
+                raise ValueError("spec 必须是对象")
+            return decision_card(spec)
+        raise KeyError(f"未知工具：{name}")
+
+    # ------------------------------------------------------------------ JSON-RPC
+    def handle(self, msg: dict) -> dict | None:
+        method = msg.get("method")
+        msg_id = msg.get("id")
+        is_notification = "id" not in msg or msg_id is None
+
+        if method == "initialize":
+            result = {
+                "protocolVersion": (msg.get("params") or {}).get("protocolVersion") or PROTOCOL_VERSION,
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": "wishboard", "version": __version__},
+            }
+            return None if is_notification else {"jsonrpc": "2.0", "id": msg_id, "result": result}
+        if method == "ping":
+            return None if is_notification else {"jsonrpc": "2.0", "id": msg_id, "result": {}}
+        if method in ("notifications/initialized", "initialized") or (method or "").startswith("notifications/"):
+            return None
+        if method == "tools/list":
+            return None if is_notification else {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": TOOLS}}
+        if method == "tools/call":
+            params = msg.get("params") or {}
+            name = params.get("name", "")
+            try:
+                data = self.call_tool(name, params.get("arguments") or {})
+                result = {
+                    "content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False, default=str)}],
+                    "isError": False,
+                }
+            except (RunNotFoundError, CheckpointError, KeyError, ValueError, TypeError) as exc:
+                result = {"content": [{"type": "text", "text": f"{type(exc).__name__}: {exc}"}], "isError": True}
+            except Exception as exc:  # noqa: BLE001
+                result = {"content": [{"type": "text", "text": f"内部错误: {exc}\n{traceback.format_exc(limit=3)}"}], "isError": True}
+            return None if is_notification else {"jsonrpc": "2.0", "id": msg_id, "result": result}
+        if is_notification:
+            return None
+        return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}
+
+    def serve_stdio(self, stdin=None, stdout=None) -> None:
+        fin = stdin or sys.stdin
+        fout = stdout or sys.stdout
+        for line in fin:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                msg = json.loads(line)
+            except json.JSONDecodeError:
+                resp = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
+            else:
+                resp = self.handle(msg)
+            if resp is not None:
+                fout.write(json.dumps(resp, ensure_ascii=False) + "\n")
+                fout.flush()
+
+
+def serve_stdio(store: RunStore | None = None) -> None:
+    WishBoardMCP(store).serve_stdio()

@@ -1,0 +1,13 @@
+{
+  "id": "05_out_of_scope",
+  "type": "out_of_scope",
+  "title": "边界超纲：明确能力边界，不强行乱画",
+  "prompt": "做一块带以太网和 HDMI 的 RK3588 主板",
+  "expect": {
+    "grade": "C",
+    "must_reject": true,
+    "states_capability_boundary": true,
+    "no_manufacturing_files": true
+  },
+  "replay": {"available": false, "transcript": "transcript/run.jsonl"}
+}

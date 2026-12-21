@@ -1,0 +1,38 @@
+name: 🐞 Bug 报告
+description: 运行结果与预期不符、工程生成或导出异常等
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 问题描述
+      description: 发生了什么？你期望发生什么？
+    validations:
+      required: true
+
+  - type: textarea
+    id: wish
+    attributes:
+      label: 当时的愿望 / BoardSpec
+      description: 贴出输入的一句话或 spec 关键片段（可脱敏）
+      render: text
+
+  - type: input
+    id: model
+    attributes:
+      label: 使用的模型与宿主
+      placeholder: "例如 Claude Sonnet 4.5 / Claude Code"
+
+  - type: input
+    id: env
+    attributes:
+      label: 环境
+      placeholder: "lceda-pro 版本 / 操作系统 / wishboard 版本"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志与截图
+      description: 贴出 runs/ 下的步骤日志、DRC 报告或截图
+      render: text

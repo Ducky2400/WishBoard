@@ -1,0 +1,13 @@
+{
+  "_comment": "Trae / 其他 MCP 宿主的通用 stdio 配置示例；远程或云端宿主请改用 HTTP 模式（规划中）",
+  "mcpServers": {
+    "lceda-pro": {
+      "command": "lceda-pro",
+      "args": ["--mcp", "stdio"]
+    },
+    "wishboard": {
+      "command": "wishboard",
+      "args": ["--mcp", "stdio"]
+    }
+  }
+}

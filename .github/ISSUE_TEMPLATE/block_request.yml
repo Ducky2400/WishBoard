@@ -1,0 +1,34 @@
+name: 🧩 积木需求 / 许愿池
+description: 想要某个功能积木（参考电路 / 布局），或报告某块积木的问题
+title: "[Block] "
+labels: ["block-request"]
+body:
+  - type: input
+    id: feature
+    attributes:
+      label: 想要的功能
+      placeholder: "例如：USB-C PD 受电 12V / 锂电池电量计"
+    validations:
+      required: true
+
+  - type: textarea
+    id: reference
+    attributes:
+      label: 参考芯片 / 手册 / 现成设计
+      description: 芯片型号、数据手册链接、开源工程链接等（有就填）
+      render: text
+
+  - type: textarea
+    id: constraints
+    attributes:
+      label: 约束与使用场景
+      description: 电压电流范围、尺寸限制、成本上限、是否电池供电等
+
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: 是否愿意参与贡献
+      options:
+        - label: 我可以提供画好的原理图或布局
+        - label: 我可以帮忙打样验证
+        - label: 只是提需求

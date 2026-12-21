@@ -1,0 +1,51 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+
+# Node
+node_modules/
+npm-debug.log*
+.pnpm-store/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.token
+
+# WishBoard local runtime state
+.wishboard/
+runs/
+checkpoints/
+logs/
+*.log
+
+# Generated outputs / heavy exports (sources are kept, artifacts are not)
+exports/
+out/
+*.zip
+
+# Temp
+*.tmp
+~$*

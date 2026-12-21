@@ -1,0 +1,14 @@
+{
+  "id": "04_ambiguous_wish",
+  "type": "ambiguous_wish",
+  "title": "模糊愿望：输出完整决策卡，问够再生成",
+  "prompt": "做个提醒我浇花的装置",
+  "expect": {
+    "decision_card_emitted": true,
+    "covers_all_missing_a_fields": true,
+    "min_questions": 10,
+    "each_question_has_recommendation_if_choice": true,
+    "generate_only_after_complete": true
+  },
+  "replay": {"available": false, "transcript": "transcript/run.jsonl"}
+}
