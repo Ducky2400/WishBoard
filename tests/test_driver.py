@@ -299,6 +299,17 @@ class FakeScriptClient:
                 shot.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 16)
                 self.autoroute_payload["screenshot"] = {"saved": True, "path": str(shot), "size": shot.stat().st_size}
             return Envelope(ok=True, value=dict(self.autoroute_payload))
+        if "getRatlines" in code and "measureNow" in code and "startAutoRouting" not in code:
+            return Envelope(ok=True, value={
+                "ok": True, "pcb": {"name": "PCB1", "uuid": "p1"},
+                "measure": {
+                    "ratlines": {"total": 0, "connections": 0, "nets": []},
+                    "nets": [{"net": "GND", "length": 12.5}, {"net": "VCC", "length": 30.0}],
+                    "vias": 2,
+                    "tracks": {"count": 5, "min_width_mil": 10, "max_width_mil": 24},
+                },
+                "drc": {"mode": "detailed", "state": "passed", "totalCount": 0, "failedItems": 0, "groups": [], "sample": []},
+            })
         if "checkDetailed" in code:
             return Envelope(ok=True, value={
                 "ok": True, "tabId": "t-pcb", "mode": "detailed",
@@ -394,6 +405,22 @@ def test_driver_autoroute_and_width_override(tmp_path):
         drv.autoroute("sess-x", mode="bad")
     with pytest.raises(DriverError):
         drv.autoroute("sess-x", widths={"unknown": 1})
+
+
+def test_driver_measure_current_is_read_only(tmp_path):
+    client = FakeScriptClient(tmp_path)
+    drv = LcedaDriver(client)
+    res = drv.measure_current("sess-x")
+    assert res["status"] == "pass" and res["reasons"] == []
+    assert res["mode"] == "measure_current" and res["read_only"] is True
+    assert res["measure"]["ratlines"] == 0 and res["measure"]["vias"] == 2
+    assert res["measure"]["tracks"]["count"] == 5
+    assert res["measure"]["nets"] == 2 and res["measure"]["routed_nets"] == 2
+    assert res["measure"]["total_length_mil"] == 42.5
+    assert res["drc"]["passed"] is True and res["drc"]["errors"] == 0
+    code = client.codes[-1]
+    assert "getRatlines" in code and "filter(g => g.count > 0)" in code
+    assert "startAutoRouting" not in code and "cancelAutoJob" not in code
 
 
 def test_driver_business_failure_raises(tmp_path):

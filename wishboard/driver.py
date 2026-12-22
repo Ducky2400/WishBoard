@@ -819,6 +819,65 @@ return {
 """
 
 
+_JS_MEASURE_CURRENT = r"""
+const safe = async (fn, fallback) => { try { const v = await fn(); return (v === undefined || v === null) ? fallback : v; } catch (e) { return fallback; } };
+const countRatlines = async () => {
+  let total = 0, count = 0, nets = new Set(), cursor = undefined;
+  for (let i = 0; i < 100; i++) {
+    const r = await eda.pcb_Document.getRatlines({ limit: 200, cursor });
+    const items = (r && r.items) || [];
+    count += items.length;
+    items.forEach(it => { if (it && it.net) nets.add(it.net); });
+    if (r && typeof r.total === "number") total = r.total;
+    if (!r || !r.hasMore || !r.nextCursor) break;
+    cursor = r.nextCursor;
+  }
+  if (total === 0 && count > 0) total = count;
+  return { total: total, connections: count, nets: Array.from(nets) };
+};
+const measureNow = async () => {
+  const rat = await countRatlines();
+  const netsRaw = await safe(() => eda.pcb_Net.getAllNets(), null);
+  const nets = Array.isArray(netsRaw) ? netsRaw.map(n => ({ net: n.net, length: Math.round((Number(n.length) || 0) * 100) / 100 })) : null;
+  const viasRaw = await safe(() => eda.pcb_PrimitiveVia.getAll(), null);
+  const vias = Array.isArray(viasRaw) ? viasRaw.length : null;
+  let tracks = null;
+  const lines = await safe(() => eda.pcb_PrimitiveLine.getAll(), null);
+  if (Array.isArray(lines)) {
+    const widths = lines.map(x => { try { return x.getState_LineWidth(); } catch (e) { return null; } }).filter(w => typeof w === "number");
+    tracks = { count: lines.length, min_width_mil: widths.length ? Math.min(...widths) : null, max_width_mil: widths.length ? Math.max(...widths) : null };
+  }
+  return { ratlines: rat, nets: nets, vias: vias, tracks: tracks };
+};
+const pcbsRaw = await safe(() => eda.dmt_Pcb.getAllPcbsInfo(), []);
+const pcbs = Array.isArray(pcbsRaw) ? pcbsRaw : [];
+const pcbName = __PCB_NAME__;
+const pcb = pcbName ? pcbs.find(p => p.name === pcbName) : pcbs[0];
+if (!pcb) return { ok: false, error: "工程里没有可量测的 PCB" };
+const tabId = await eda.dmt_EditorControl.openDocument(pcb.uuid);
+if (!tabId) return { ok: false, error: "openDocument 失败" };
+const ready = await eda.dmt_EditorControl.waitForDocumentReady(tabId, 30000);
+if (!ready) return { ok: false, error: "PCB 未就绪" };
+await new Promise(r => setTimeout(r, 800));
+const measure = await measureNow();
+let drc;
+try {
+  const d = await eda.pcb_Drc.checkDetailed({ includeGroups: true });
+  drc = { mode: "detailed", state: d.state, totalCount: d.totalCount, failedItems: d.failedItems, groups: (d.groups || []).filter(g => g.count > 0), sample: (d.violations || []).slice(0, 5) };
+} catch (e) {
+  const errText = String(e);
+  let last = null;
+  try { last = await eda.pcb_Drc.getDrcResult(); } catch (e2) {}
+  if (last) {
+    drc = { mode: "detailed_error", error: errText, state: last.state, totalCount: last.totalCount, failedItems: last.failedItems, groups: (last.groups || []).filter(g => g.count > 0), sample: (last.violations || []).slice(0, 5) };
+  } else {
+    drc = { mode: "error", error: errText, state: "incomplete", totalCount: 0, failedItems: 1, groups: [], sample: [] };
+  }
+}
+return { ok: true, pcb: { name: pcb.name, uuid: pcb.uuid }, measure: measure, drc: drc };
+"""
+
+
 _JS_BUILD_SCHEMATIC = r"""
 const IR = __IR_JSON__;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -1649,6 +1708,33 @@ class LcedaDriver:
             raise DriverError(f"自动布线无法启动：{val.get('error') or json.dumps(val, ensure_ascii=False)[:300]}")
         return classify_autoroute(val, widths=eff_widths)
 
+    def measure_current(self, session: str, pcb_name: str | None = None) -> dict:
+        """只读量测当前已布线 PCB（飞线/线长/过孔/线宽/DRC），绝不改铜。
+
+        用于人工后处理（如 postroute_polish）之后的最终验收：不要为了拿指标再跑一次
+        autoroute，否则官方引擎会把已完成的铜当作待修对象并写回大量冗余导线。
+        """
+        script = _inject(_JS_MEASURE_CURRENT, PCB_NAME=pcb_name)
+        env = self.client.invoke(session, code=script, timeout_ms=120000)
+        env.require_ok()
+        val = env.value
+        if not isinstance(val, dict):
+            raise DriverError(f"量测返回空值或非对象：{val!r}")
+        if val.get("ok") is False:
+            raise DriverError(f"无法量测当前 PCB：{val.get('error') or json.dumps(val, ensure_ascii=False)[:300]}")
+        raw = {
+            "pcb": val.get("pcb"),
+            "job": {"state": "completed", "timed_out": False, "elapsed_ms": 0},
+            "before": val.get("measure") or {},
+            "after": val.get("measure") or {},
+            "drc": val.get("drc") or {},
+        }
+        res = classify_autoroute(raw)
+        res["mode"] = "measure_current"
+        res["read_only"] = True
+        res["measure"] = res["after"]
+        return res
+
 
 def select_board(tree: dict, board: str | None = None) -> dict:
     """从工程文档树里选择目标板子（名称 / 板子 UUID / PCB 名称均可）。"""
@@ -1893,4 +1979,20 @@ def run_autoroute(store: RunStore, run_id: str | None = None, board: str | None 
     if res["reasons"]:
         msg += "；" + "；".join(res["reasons"])
     store.append_event(rid, kind="lceda_autoroute", message=msg, ok=res["status"] == "pass")
+    return res
+
+
+def run_measure(store: RunStore, run_id: str | None = None, board: str | None = None) -> dict:
+    """只读量测当前布线状态并落盘 artifacts/route_measure.json（不改板、不触发自动布线）。"""
+    rid, _state, sid = _run_session(store, run_id)
+    res = LcedaDriver().measure_current(sid, pcb_name=board)
+    res["run_id"] = rid
+    art = store.run_dir(rid) / "artifacts"
+    art.mkdir(parents=True, exist_ok=True)
+    (art / "route_measure.json").write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+    store.append_event(
+        rid, kind="lceda_measure",
+        message=f"只读量测：{res['status']}，飞线 {res['after']['ratlines']}，DRC errors={res['drc']['errors']}",
+        ok=res["status"] == "pass",
+    )
     return res

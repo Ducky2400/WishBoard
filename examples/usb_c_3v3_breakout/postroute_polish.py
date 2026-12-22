@@ -11,10 +11,10 @@ here are:
      USB-C shell slots are tied on the bottom layer to their front shell pins
      (the pour connects the front pair but not the rear slot pads).
   2. Rebuild the USB-C VBUS_5V feed deterministically on the top layer:
-     both VBUS pads route down/around R1/R2 and merge at C1 pad1, then a
-     clean top trace feeds C1/C2/U1.  Keeping power on top leaves the bottom
-     GND plane unbroken (an earlier bottom-layer detour cut the plane and
-     collided with R1/R2 GND vias).
+     R1(CC1) and R2(CC2) sit under their real J1 CC pins (no crossed CC
+     routes).  The right VBUS pad drops and turns 45 deg straight into C1
+     pad1; the left VBUS pad goes down/around the outside of R2/R1 with two
+     45 deg corners and joins the same trunk at C1 pad1.  Then C1/C2/U1.
   3. Set divergent thermal-relief (heatWelding) on GND through-hole pads so
      the connector/switch pins can be hand-soldered without sinking into the
      plane.
@@ -96,37 +96,35 @@ try {
   out.steps.push({stage: 'strip', lines: delLines.length, vias: delVias.length});
 
   // 1) VBUS_5V: keep power entirely on top so the bottom GND plane stays unbroken.
-  //    B4A9: pad -> left of R1 -> below R1/R2 -> up beside C1 -> C1 pad1.
-  //    A4B9: pad -> between R2 and C1 -> C1 pad1.  Then C1 -> C2 -> U1 pin3.
+  //    B4A9 (left pad): down outside R2 -> below R2/R1 -> 45 deg into (435,-420.63).
+  //    A4B9 (right pad): down beside R1 -> 45 deg into the same node, then C1 pad1.
+  //    Then C1 -> C2 -> U1 pin3 on top.
   const vbusSegs = [
-    [1, 185.5, -262.4, 185.5, -460.5, 24],
-    [1, 185.5, -460.5, 206.1, -481.1, 24],
-    [1, 206.1, -481.1, 420.5, -481.1, 24],
-    [1, 420.5, -481.1, 440.0, -461.6, 24],
-    [1, 440.0, -461.6, 440.0, -435.2, 24],
-    [1, 440.0, -435.2, 454.6, -420.63, 24],
-    [1, 374.49, -262.4, 374.49, -318.0, 24],
-    [1, 374.49, -318.0, 398.0, -341.51, 24],
-    [1, 398.0, -341.51, 398.0, -398.1, 24],
-    [1, 398.0, -398.1, 420.5, -420.63, 24],
-    [1, 420.5, -420.63, 500.0, -420.63, 24],
-    [1, 500.0, -420.63, 500.47, -419.88, 24],
+    // Left VBUS (B4A9) -> down outside R2 -> around the bottom -> 45 deg into C1 pad1.
+    [1, 185.50, -262.40, 185.50, -458.00, 24],
+    [1, 185.50, -458.00, 205.00, -477.50, 24],
+    [1, 205.00, -477.50, 378.13, -477.50, 24],
+    [1, 378.13, -477.50, 435.00, -420.63, 24],
+    // Right VBUS (A4B9) -> straight down beside R1/C1 -> 45 deg -> shared trunk.
+    [1, 374.49, -262.40, 374.49, -360.12, 24],
+    [1, 374.49, -360.12, 435.00, -420.63, 24],
+    [1, 435.00, -420.63, 500.00, -420.63, 24],
+    // C1 pad1 -> C2 pad1 -> U1 pin3 (verified top-layer feed).
+    [1, 500.00, -420.63, 500.47, -419.88, 24],
     [1, 500.47, -419.88, 531.97, -419.88, 24],
     [1, 531.97, -419.88, 543.78, -431.69, 24],
     [1, 543.78, -431.69, 589.06, -431.69, 24],
-    [1, 589.06, -431.69, 590.0, -432.44, 24],
+    [1, 589.06, -431.69, 590.00, -432.44, 24],
     [1, 589.06, -431.69, 610.71, -453.34, 24],
     [1, 610.71, -453.34, 616.62, -453.34, 24],
     [1, 616.62, -453.34, 622.52, -459.24, 24],
     [1, 622.52, -459.24, 667.84, -459.24, 24],
-    [1, 667.84, -459.24, 667.38, -460.0, 24],
+    [1, 667.84, -459.24, 667.38, -460.00, 24],
   ];
   for (const s of vbusSegs) await ensureSeg('VBUS_5V', s[0], s[1], s[2], s[3], s[4], s[5]);
 
   // 2) GND stubs + vias from top-layer SMD GND pads into the bottom plane.
   const gndPads = [
-    ['R1-1', 231.0, -419.66, 270.0, -419.66],
-    ['R2-1', 349.0, -419.66, 310.0, -419.66],
     ['C1-2', 500.0, -499.37, 500.0, -550.0],
     ['C2-2', 590.0, -487.56, 590.0, -535.0],
     ['U1-1', 764.62, -497.4, 764.62, -555.0],
@@ -139,12 +137,16 @@ try {
     await ensureVia('GND', vx, vy, 12, 24);
     await ensureSeg('GND', 1, px, py, vx, vy, 16);
   }
+  // R2/R1 bottom GND pads sit on the same y; tie both to one central via.
+  await ensureVia('GND', 278.0, -419.66, 12, 24);
+  await ensureSeg('GND', 1, 236.0, -419.66, 278.0, -419.66, 16);
+  await ensureSeg('GND', 1, 278.0, -419.66, 320.0, -419.66, 16);
   // A1B12 GND goes right-then-down to its own via (keeps clear of both VBUS pads/routes).
   await ensureVia('GND', 430.0, -300.0, 12, 24);
   await ensureSeg('GND', 1, 405.98, -262.4, 418.0, -262.4, 16);
   await ensureSeg('GND', 1, 418.0, -262.4, 430.0, -274.4, 16);
   await ensureSeg('GND', 1, 430.0, -274.4, 430.0, -300.0, 16);
-  out.steps.push({stage: 'gnd_stubs', count: gndPads.length + 1});
+  out.steps.push({stage: 'gnd_stubs', count: gndPads.length + 3});
 
   // Rear USB-C shell slots are not reached by the pour -> tie them on bottom to
   // the front shell pins (which the plane connects to).
@@ -171,7 +173,7 @@ try {
 
   // 4) Upright designators off pads/outlines.
   const refPlacement = {
-    J1:[62,-165], R1:[231,-530], R2:[349,-530],
+    J1:[62,-165], R1:[320,-530], R2:[236,-530],
     C1:[500,-595], C2:[590,-595], U1:[690,-595], C4:[840,-595],
     C3:[932,-595], R3:[1080,-400], D1:[1320,-460],
     R4:[1150,-620], SW1:[1250,-805], J2:[1290,-42],

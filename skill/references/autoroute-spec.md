@@ -33,9 +33,11 @@ wishboard lceda autoroute --mode keep --timeout 180
 wishboard lceda autoroute --mode remove
 # 覆盖线宽（JSON，单位 mil）
 wishboard lceda autoroute --widths '{"signal":10,"power_3v3":16,"gnd":16}'
+# 只读量测当前铜（不启动自动布线、不改铜；人工后处理后的最终验收必须用这个）
+wishboard lceda measure
 ```
 
-MCP：`lceda.autoroute`（参数 `board` / `mode` / `timeout_s` / `widths` / `checkpoint`）。
+MCP：`lceda.autoroute`（参数 `board` / `mode` / `timeout_s` / `widths` / `checkpoint`）。手工后处理（如 `postroute_polish.py`）之后的最终量测走 CLI `wishboard lceda measure`，落盘 `artifacts/route_measure.json`（`mode=measure_current`、`read_only=true`）。
 
 ### 2.1 参数要点（4.1.128 实测）
 
@@ -73,7 +75,7 @@ const handle = await eda.pcb_Document.startAutoRouting(props); // → { jobId }
 
 ## 3. 效果衡量口径（每次调用都测）
 
-驱动层把原始测量写入 `artifacts/autoroute.json`，并把摘要合并进 `verification.json` 的 `autoroute` 字段。
+驱动层把自动布线的原始测量写入 `artifacts/autoroute.json`，并把摘要合并进 `verification.json` 的 `autoroute` 字段。人工后处理之后只用只读量测 `wishboard lceda measure`（`artifacts/route_measure.json`，同一套指标与 `pass/partial` 判定），**禁止为了拿指标再跑一次 `autoroute --mode keep`**。
 
 | 维度 | 指标 | 采集方式 | 判定 |
 |---|---|---|---|
@@ -105,7 +107,7 @@ const handle = await eda.pcb_Document.startAutoRouting(props); // → { jobId }
    - 或手工先布瓶颈网络后再 `mode=keep` 跑一次；
    - 仍不行则手工布剩余网络，禁止把 `partial` 写成「已布通」。
 3. **`partial` DRC 未过**：按 `drc.groups` 归类修复（间距→线宽/间距规则或手工挪线；短路/间距/未连通优先），修完重跑 DRC 与量测；修不好回滚检查点换策略。
-4. **视觉不达标**（电源线宽不够、绕远、瓶颈、孤岛、天线 stub）：局部手工修，修完跑 `lceda evidence` + `lceda export` 重新出图复核；线宽默认值不满足电流时在规范/BoardSpec 中调整 `widths` 或手工加粗。
+4. **视觉不达标**（电源线宽不够、绕远、瓶颈、孤岛、天线 stub）：局部手工修，修完跑 `lceda evidence` + `lceda export` 重新出图复核；线宽默认值不满足电流时在规范/BoardSpec 中调整 `widths` 或手工加粗。**手工成稿后禁止再跑 `autoroute --mode keep` 刷新状态**：实测官方引擎会把已完成的铜当未完成对象，额外写回大量冗余 GND/VBUS 导线并破坏成稿；量测改用只读 `lceda measure`。
 5. **回滚注意**：先 `wishboard lceda close`（或 `wishboard rollback` 自动关闭本次运行会话），再回滚，之后 `wishboard lceda init` 重新打开同一个工作区骨架工程；**不要在会话仍打开时回滚磁盘文件**，否则编辑器双向同步会把回滚覆盖掉。
 
 ## 5. 强制视觉自检清单（看 `pcb_autoroute.png` 与 `schematic.png`）
@@ -127,12 +129,12 @@ const handle = await eda.pcb_Document.startAutoRouting(props); // → { jobId }
 
 - 清空布线后飞线 5 条 → `ULTRA_FAST` 作业 ~0.8s 完成（进度 2%→100%）→ 飞线回到 0；日志「已写回：过孔 8、导线 26」；实测过孔 8、导线 26、线宽 10–16 mil；PCB DRC `checkDetailed`：`state=passed, totalCount=0`；网络总长度下降（$1N4 1563→1242 mil，GND 1536→1459 mil）。这一结果仅作**样例**，不代表其他板子也这么快/这么稳；每次仍按本规范实测分级。
 - 新建空骨架板直接跑自动布线：作业 `failed`（`AUTO_ROUTE_FAILED`：未读到板框），驱动正确判为 `failed`，并保留检查点与截图供排查。
-- **第二块验证板 `examples/usb_c_3v3_breakout` v3（13 器件 / 7 网络 / 圆角矩形板框 `x30..1485,y+50..-990,radius=50` / 底层整面 GND 覆铜 + 2×M2 NPTH 安装孔，USB-C + LDO + LED/按键/3P 排针，`J1 rotation=180` 开口朝板上边/板外）**：
-  - 布局与板框：1455×1040mil 圆角矩形（约 37.0×26.4mm、四角半径 50mil）；主链拉成 `y=-460` 水平中轴 `C1(500)→C2(590)→U1(716)→C4(840)→C3(932)→R3(1055)→D1(1210)`，`R4(1060,-620)` 在 `SW1(1060,-800)` 正上方（按键区以 `x=1060` 居中），`R1/R2` 在 `y=-390`（距 J1 约 48mil）；邻件外廓间隙 26–43mil（`C2-U1 42.9mil`、`U1-C4 40.9mil`≈1mm 返修通道），重叠 0；`board.copper_pours` 底层 GND（layer 2、inset 10、solid、`GND_BOTTOM`），`board.mounting_holes` 两个 M2 NPTH（87mil，底部左右 `(110,-890)`/`(1360,-890)`）。
-  - 后处理前首轮 `ULTRA_FAST`（`mode=keep`）：**`partial`**，1619ms、飞线 24→1（仅 `VBUS_5V`）、`tracks=111`、过孔 5、总长 5260.54mil、DRC 4 项（含连接器槽孔间距与未连接）；官方引擎仍不保证 USB-C 多焊盘 VBUS/外壳地全部连通，且不识别 `Slot Region`。
-  - `postroute_polish.py` 幂等后处理：删除全部自动/旧 `GND`+`VBUS_5V` 走线与过孔；`VBUS_5V` **全顶层 24mil**（`B4A9` 从 `(185.5,-262.4)` 绕 `R1/R2` 下方 45° 入 `C1 pad1`，`A4B9` 从 `(374.49,-262.4)` 经 `y=-318` 45° 通道入 `C1 pad1`，再 `C1→C2→U1 pin3`）；8 个 SMD GND 焊盘打 16mil 短桩 + 12/24mil 过孔下底层地（`A1B12` 单独向右下打孔避开 VBUS）；USB-C 后侧两个外壳槽孔焊盘底层 16mil 线连到前侧地；8 个 GND 通孔焊盘设 `Divergent` 热焊盘并回读；再跑 `mode=keep` 得 **`pass`**：816ms、飞线 0、7/7 网络有长度、过孔 14、导线 138、总长 6380.35mil、线宽 10–24mil、DRC `passed` 0 错；`lceda evidence` ERC `0/0`、DRC 0、网表 `7↔7` 0 不符。
-  - **判读要点**：① 官方自动布线只当**信号候选**，不能直接当最终铜；电源主干（尤其 VBUS）和 GND 回流要结合地平面完整性人工设计——VBUS 走底层绕长 U 形会切割地平面并挤占 `R1/R2` 地过孔通道，故最终 VBUS 全顶层、底层整面 GND；② 连接器 `Slot Region`、多焊盘同网络连通、开关中心走线 DRC 不一定抓全，必须看飞线/DRC + 放大图；③ `rotation=180` 的位号和 `Designator` 原点 `LEFT_BOTTOM` 需人工摆位/叠正立丝印并放大检查；④ 双面实心 GND 会让预览发红、顶层走线不可读，低密度双面板默认底层单面 GND；⑤ `pcb_PrimitivePad.modify({heatWelding})` 不持久化，必须用 primitive async `setState_HeatWelding` + `await done()` 回读；安装孔 `padNumber` 用单空格 `' '`。详细复现与数据见 `examples/usb_c_3v3_breakout/README.md`。
-
+- **第二块验证板 `examples/usb_c_3v3_breakout` v4（13 器件 / 7 网络 / 圆角矩形板框 `x30..1485,y+50..-990,radius=50` / 底层整面 GND 覆铜 + 2×M2 NPTH 安装孔，USB-C + LDO + LED/按键/3P 排针，`J1 rotation=180` 开口朝板上边/板外）**：
+  - 布局与板框：1455×1040mil 圆角矩形（约 37.0×26.4mm、四角半径 50mil）；主链拉成 `y=-460` 水平中轴 `C1(500)→C2(590)→U1(716)→C4(840)→C3(932)→R3(1055)→D1(1210)`，`R4(1060,-620)` 在 `SW1(1060,-800)` 正上方（按键区以 `x=1060` 居中），`R1(CC1,x=320)/R2(CC2,x=236)` 在 `y=-390` 按真实 CC 引脚对位（距 J1 约 48mil，CC 顶层直连不交叉换层）；邻件外廓间隙 26–43mil（`C2-U1 42.9mil`、`U1-C4 40.9mil`≈1mm 返修通道，`R1/R2` 间 32mil），重叠 0；`board.copper_pours` 底层 GND（layer 2、inset 10、solid、`GND_BOTTOM`），`board.mounting_holes` 两个 M2 NPTH（87mil，底部左右 `(110,-890)`/`(1360,-890)`）。
+  - 后处理前首轮 `ULTRA_FAST`（`mode=keep`）：**`partial`**，1628ms、飞线 24→1（仅 `VBUS_5V`）、`tracks=102`、过孔 3、总长 5161.66mil、DRC 2 项（连接器槽孔间距/未连接）；`USB_CC1` 103.32mil、`USB_CC2` 109.90mil 均顶层直连。官方引擎仍不保证 USB-C 多焊盘 VBUS/外壳地全部连通，且不识别 `Slot Region`。
+  - `postroute_polish.py` 幂等后处理：删除全部自动/旧 `GND`+`VBUS_5V` 走线与过孔；`VBUS_5V` **全顶层 24mil**（`B4A9` 从 `(185.5,-262.4)` 下到 `y=-458`→45°到 `(205,-477.5)`→水平沿 `R2/R1` 下方到 `(378.13,-477.5)`→45°汇到 `(435,-420.63)`；`A4B9` 从 `(374.49,-262.4)` 下到 `y=-360.12`→45°汇到同点→水平入 `C1 pad1(500,-420.63)`，再 `C1→C2→U1 pin3`）；R1/R2 底部 GND 焊盘 `(236,-419.66)`/`(320,-419.66)` 用 16mil 短线共享中间过孔 `(278,-419.66)`（12/24mil）入底层地；其余 SMD GND 焊盘 16mil 短桩 + 过孔下底层地（`A1B12` 单独向右下打孔避开 VBUS）；USB-C 后侧两个外壳槽孔焊盘底层 16mil 线连到前侧地；8 个 GND 通孔焊盘设 `Divergent` 热焊盘并回读；**之后不再 autoroute**，只读 `lceda measure` 得 **`pass` 快照**：飞线 0、7/7 网络有长度、过孔 10、导线 68、总长 3770.54mil、线宽 10–24mil、DRC `passed` 0 错；`lceda evidence` ERC `0/0`、DRC 0、网表 `7↔7` 0 不符。
+  - **反面教训（旧版实测）**：polish 之后又跑 `autoroute --mode keep`，引擎额外写回 56 根 GND/VBUS 导线（过孔 +1），导线 68→138、总长 3770→6380mil，出现狗腿/重复回路——所以手工成稿后只能用只读 `lceda measure`，不能二次 autoroute。
+  - **判读要点**：① 官方自动布线只当**信号候选**，不能直接当最终铜；电源主干（尤其 VBUS）和 GND 回流要结合地平面完整性人工设计——VBUS 走底层绕长 U 形会切割地平面并挤占 `R1/R2` 地过孔通道，故最终 VBUS 全顶层、底层整面 GND；② 连接器 `Slot Region`、多焊盘同网络连通、开关中心走线 DRC 不一定抓全，必须看飞线/DRC + 放大图；③ `rotation=180` 的位号和 `Designator` 原点 `LEFT_BOTTOM` 需人工摆位/叠正立丝印并放大检查；④ 双面实心 GND 会让预览发红、顶层走线不可读，低密度双面板默认底层单面 GND；⑤ `pcb_PrimitivePad.modify({heatWelding})` 不持久化，必须用 primitive async `setState_HeatWelding` + `await done()` 回读；安装孔 `padNumber` 用单空格 `' '`；⑥ 给用户开的工程要复制到**全新导出目录**（本版 `exports/usb_c_3v3_breakout_v4/`），避免覆盖 EDA 仍打开的旧工程导致回写混合 UUID。详细复现与数据见 `examples/usb_c_3v3_breakout/README.md`。
 ## 7. 与其他规范的关系
 
 - 布线顺序、线宽分级与丝印要求见 `pcb-playbook.md`；阶段验收与 `verification.json` 字段见 `checklists.md`。

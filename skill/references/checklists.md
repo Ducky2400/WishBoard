@@ -41,7 +41,7 @@
 - [ ] 看 `artifacts/autoroute.json`：`status == pass`（作业 `completed`，DRC `passed` 且无 `incomplete`，飞线 `after.ratlines == 0`，PCB 网络数 > 0）；`partial/failed` 不得声称布通，按规范重试/回退/手工修
 - [ ] 线宽分级达标（核对 `tracks.min_width_mil / max_width_mil` 与 `widths_mil`）；电源主干加粗、细间距扇出只做短段；**覆铜验收**：底层 GND 覆铜已 `rebuildAllCopperRegions()` 重建且回读 `pours/poured_count`，地平面未被电源长走线切槽，净空区/连接器/安装孔禁布区不覆铜；低密度双面板默认底层整面 GND + 顶层走线，双面实心铺铜须确认预览可读；SMD GND 有短桩+过孔下地，USB-C 后侧等槽孔地焊盘已并入地；THT 地焊盘热焊盘回读 `Divergent`
 - [ ] 打开 `artifacts/pcb_autoroute.png` / `pcb.png` 目视检查：电源线宽、绕远、瓶颈、孤岛/天线 stub、净空、丝印（按键/接口/极性标识）；并放大确认走线没有穿过连接器本体/机械槽孔、开关/按键中心（DRC 可能不报），**连接器同网络的多焊盘/外壳脚全部连通（无飞线、无 `No Connection`）**，旋转 180° 器件（如 `D1`、`J1`）位号未倒置、丝印文字不被走线/过孔穿过、不越出板边/圆角（`Designator` 原点 `LEFT_BOTTOM`，`x` 为文字左边界），底层绕行不压位号；板框圆角/转折处不要压到走线/丝印；覆铜后放大看热焊盘/地连接与铜皮孤岛
-- [ ] 记录证据：`board.trace_widths_ok`、`board.connectors_on_edge`（如布局有调整）；`autoroute.*` 由驱动自动写入（补充手工铜后需再跑 `wishboard lceda autoroute --mode keep` 刷新为 `pass`）
+- [ ] 记录证据：`board.trace_widths_ok`、`board.connectors_on_edge`（如布局有调整）；`autoroute.*` 由驱动自动写入初始自动布线结果。**手工补铜/后处理后禁止再跑 `autoroute --mode keep` 刷新状态**（会把成稿当未完成并写回大量冗余线），改用只读 `wishboard lceda measure` 落盘 `artifacts/route_measure.json` 并确认 `status == pass`、飞线 0、DRC 0
 
 ### DRC（→ 检查点 `drc_clean`）
 - [ ] 激活 PCB 等待就绪后跑 `PCB_Drc.checkDetailed({includeGroups:true})`：`state == passed`、`totalCount == 0`、`failedItems == 0`；抛 `INCOMPLETE_RESULT` 视为未通过并标 `incomplete=true`
@@ -50,6 +50,7 @@
 
 ### 导出与 BOM（→ 检查点 `exported`）
 - [ ] `wishboard lceda export` 导出到 `artifacts/`：`gerber.zip`、`bom.csv`、`pick_and_place.csv`、`pcb_netlist.net`、`pcb_doc.pdf`、`pcb.png`、`schematic.png`（多页可能为 `schematic.zip`）、`bom_summary.json`；需要时加 `--3d` 导出 `pcb_3d.step`
+- [ ] 交付给用户打开的工程先 `wishboard lceda close`，再复制到**全新导出目录**（如 `exports/usb_c_3v3_breakout_v4/`），不要把同名文件覆盖到用户 EDA 仍打开的旧路径；校验 `.eprj3` 仅 1 board/1 schematic/1 sheet/1 pcb，且 `PCB1.epcb2`/`P1.esch2` 内部 UUID 与索引一致
 - [ ] 渲染图已复制到 `screenshots/` 并完成目视检查（`artifacts/autoroute.json` 的截图与导出图一致）
 - [ ] BOM：料号可查、无缺货、关键料有替代料、成本不超预算（注意 `bom.csv` 是 UTF-16LE 制表符文本，看 `bom_summary.json` 更稳）
 - [ ] 记录证据：`bom.all_lcsc`、`bom.unavailable`、`bom.alternatives`、`bom.cost_cny`、`bom.budget_cny`

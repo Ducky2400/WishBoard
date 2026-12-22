@@ -16,12 +16,12 @@ comp_specs = [
     dict(key="R1", supplier="C23186", lib="0603WAF5101T5E",
          role="CC1 5.1k 下拉（0603）",
          sch=dict(x=120, y=545, rotation=0),
-         pcb=dict(x=231, y=-390, rotation=90)),
+         pcb=dict(x=320, y=-390, rotation=90)),
     dict(key="R2", supplier="C23186", lib="0603WAF5101T5E",
          role="CC2 5.1k 下拉（0603）",
          sch=dict(x=120, y=485, rotation=0),
          attr_positions={"Designator": {"x": 120, "y": 503}, "Name": {"x": 85, "y": 460}},
-         pcb=dict(x=349, y=-390, rotation=90)),
+         pcb=dict(x=236, y=-390, rotation=90)),
     dict(key="C1", supplier="C15850", lib="CL21A106KAYNNNE_C15850",
          role="VBUS 输入滤波 10uF 0805",
          sch=dict(x=465, y=560, rotation=270),
@@ -94,7 +94,10 @@ for c in comp_specs:
 # SW1 rot270 anchor (940,450): pin1 (950,470), pin2 (950,430), pin3 (930,470), pin4 (930,430)
 # J2 rot0 anchor (1070,470): pin1 (1050,480), pin2 (1050,470), pin3 (1050,460)
 # PCB: J1 anchor (280,-165) rotation=180 => 开口朝板上边/板外，焊盘行朝板内 y=-262.4，
-#      外壳槽孔 y=-67.6/-232.2，R1/R2 紧邻焊盘行放在 y=-390（与 J1 外廓留约 48mil 便于焊接/返修）。
+#      外壳槽孔 y=-67.6/-232.2。R1/R2 按真实 CC 引脚对位放在 y=-390：R1(CC1) 在 x=320
+#      对准 J1-A5(329.21)，R2(CC2) 在 x=236 对准 J1-B5(211.1)；不再交叉换层，也不贴近
+#      两侧 VBUS 焊盘(185.5 / 374.49) 的 24mil 主干通道（R2 左缘 210 距左主干 12.5mil，
+#      R1 右缘 346 距右主干 16.5mil，R1/R2 外廓间距 32mil）。
 #      主电源/LED 链拉成一条水平中轴 y=-460（中心线对齐，去掉旧版 490/400/300 的上下错层）：
 #      C1(10uF,x500) → C2(100nF,x590) → U1(x716, VIN/VOUT 同轴) → C4(100nF,x840) → C3(10uF,x932)
 #      → R3(x1055) → D1(x1210)；相邻外廓间隙 26–43mil，其中 C2-U1 42.9mil、U1-C4 40.9mil（≈1mm 返修通道）。

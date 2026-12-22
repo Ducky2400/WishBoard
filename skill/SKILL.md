@@ -14,7 +14,7 @@ description: >-
 - 开始前先确认：`lceda-pro doctor`、`lceda-pro mode query`、`lceda-pro --help`。
 - 命令签名与设计文件字段一律用 `lceda-pro doc api` / `lceda-pro doc format` 查询当前版本，不凭记忆写。
 - 官方 MCP（`lceda-pro --mcp stdio`）只暴露 3 个元工具：`lceda-pro.help`、`lceda-pro.discover`、`lceda-pro.call`；先 `discover` 当前 class/method 与参数 schema，再用 `lceda-pro.call` 调用，不要凭空拼方法名。
-- 托管施工优先用 WishBoard 驱动（`wishboard lceda init/build/tree/evidence/export/autoroute/close` 或 MCP `lceda.*`），它固化了实测通过的打开/激活/等待/写入/对账/取证/导出/布线顺序；需要细粒度画图时再用 `lceda-pro invoke` 写 Source API。空骨架最小电路闭环可直接 `wishboard lceda build --circuit minimal_blinky`；自己生成的结构化 IR 用 `wishboard lceda build --ir board.json` 或 MCP `lceda.build {"ir": {...}}`（写前会先 `validate_ir`，写后仍强校验全引脚去向并做 ERC/双边网表对账）。
+- 托管施工优先用 WishBoard 驱动（`wishboard lceda init/build/tree/evidence/export/autoroute/measure/close` 或 MCP `lceda.*`），它固化了实测通过的打开/激活/等待/写入/对账/取证/导出/布线顺序；需要细粒度画图时再用 `lceda-pro invoke` 写 Source API。空骨架最小电路闭环可直接 `wishboard lceda build --circuit minimal_blinky`；自己生成的结构化 IR 用 `wishboard lceda build --ir board.json` 或 MCP `lceda.build {"ir": {...}}`（写前会先 `validate_ir`，写后仍强校验全引脚去向并做 ERC/双边网表对账）。
 
 ## 施工原则
 
@@ -31,7 +31,7 @@ description: >-
 7. **诚实边界**：遇到不可行（电流、面积、热、超纲）要明说并给替代方案；不虚构结果，不在未校验时声称「可下单」。
 8. **交付物**：ERC/DRC 结果、网表校验、BOM 与成本、Gerber/BOM/坐标文件/PDF/3D（可选）/渲染图、QA 报告、下单清单。
 9. **看效果再收工**：每轮原理图/布局/布线/修 DRC 后，用 `wishboard lceda export`（或 `lceda.export`）导出 `schematic.png` / `pcb.png` 等渲染图并实际看图自检，不能只看数值；放大看连接器本体/机械槽孔、开关/按键本体中心与旋转器件的位号方向（这些 DRC 不一定报）。
-10. **自动布线按规范来**：参见 `skill/references/autoroute-spec.md`——自动布线只是候选生成器，调用、轮询/取消、衡量、分级、重试与回退都按该规范执行；`partial`/`failed` 不得声称已布通。
+10. **自动布线按规范来**：参见 `skill/references/autoroute-spec.md`——自动布线只是候选生成器，调用、轮询/取消、衡量、分级、重试与回退都按该规范执行；`partial`/`failed` 不得声称已布通。手工后处理成稿后**不要二次 `autoroute --mode keep`**（会写回冗余线），用只读 `wishboard lceda measure` 取最终指标。
 
 ## 需求提问（以效果为准）
 
@@ -61,4 +61,4 @@ description: >-
 - 质量与交付：`qa.verify` · `qa.record` · `qa.diff` · `qa.export`
 - 知识库与规格：`kb.blocks` · `kb.rules` · `spec.card`
 
-> CLI 对应：`wishboard lceda init|build|tree|evidence|export|autoroute|close`。
+> CLI 对应：`wishboard lceda init|build|tree|evidence|export|autoroute|measure|close`（`measure` 为 CLI 专用只读量测）。

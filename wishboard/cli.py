@@ -22,6 +22,7 @@ from .driver import (
     run_evidence,
     run_export,
     run_init,
+    run_measure,
 )
 from .kb import list_blocks, load_rules
 from .lceda import LcedaClient, LcedaError
@@ -409,6 +410,9 @@ def cmd_lceda(args) -> int:
             )
             _print(res)
             return 0
+        if args.lceda_cmd == "measure":
+            _print(run_measure(store, args.run, board=args.board))
+            return 0
         if args.lceda_cmd == "close":
             _print(run_close(store, args.run))
             return 0
@@ -584,6 +588,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--timeout", type=int, default=180, help="作业超时秒数（默认 180）")
     s.add_argument("--widths", default=None, help='JSON 覆盖默认线宽，如 \'{"signal":10,"power_3v3":16}\'')
     s.add_argument("--no-checkpoint", action="store_true", help="不自动创建 pre_autoroute 检查点")
+    s.add_argument("--run", default=None)
+    s.set_defaults(func=cmd_lceda)
+    s = l_sub.add_parser("measure", help="只读量测当前布线状态（飞线/线长/过孔/线宽/DRC），不改板")
+    s.add_argument("--board", default=None, help="PCB 名称（可选）")
     s.add_argument("--run", default=None)
     s.set_defaults(func=cmd_lceda)
     s = l_sub.add_parser("close", help="关闭本次运行打开的 lceda-pro 会话")

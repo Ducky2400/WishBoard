@@ -18,7 +18,7 @@ WishBoard 是挂在主流 Agent 平台上的扩展套件，不是又一个画图
 |---|---|
 | `wishboard` 包：`lceda` 驱动（doctor / mode / open / invoke / session / doc / format validate） | ✅ 已实现（按官方 CLI 文档封装，子进程管道读取 JSON 信封） |
 | 结构化写入与最小电路闭环（`wishboard/circuit.py` + `driver.build_minimal`）：IR → 原理图 Source 写入（复杂页/功能分区可选块框与标题、显式 NC 支持；4 器件 `minimal_blinky` 不分块、13 器件示范板按功能分 3 块）→ ERC/网表对账 → PCB 导入/板框/布局 → 自动布线 | ✅ 已实现（4.1.128 实测 `minimal_blinky` 4 器件/3 网络 + 外部 IR 示范板 `usb_c_3v3_breakout` 13 器件/7 网络：ERC 0/0、网表 0 不符、自动布线 pass；参考工程校准见 `docs/reference-candis-s31.md`） |
-| 托管编排驱动（`wishboard/driver.py`）：工作区骨架 `.eprj3` 建工程、文档树与就绪等待、画布激活、ERC/DRC/网表自动取证、制造文件与渲染图导出、自动布线量化分级 | ✅ 已实现（4.1.128 实测校准；CLI `wishboard lceda init/build/tree/evidence/export/autoroute/close`） |
+| 托管编排驱动（`wishboard/driver.py`）：工作区骨架 `.eprj3` 建工程、文档树与就绪等待、画布激活、ERC/DRC/网表自动取证、制造文件与渲染图导出、自动布线量化分级 | ✅ 已实现（4.1.128 实测校准；CLI `wishboard lceda init/build/tree/evidence/export/autoroute/measure/close`） |
 | 托管运行状态与事件时间线（`runs/<id>/events.jsonl`） | ✅ 已实现 |
 | 检查点快照 / 回滚 / 校验（`checkpoint`；回滚前自动关闭本次运行的 EDA 会话，避免编辑器反向覆盖） | ✅ 已实现 |
 | 看门狗（状态、工作区、检查点、事件流、可注入 EDA 探针） | ✅ 已实现 |
@@ -61,6 +61,7 @@ wishboard lceda build --ir board.json             # 外部 Agent/人给出的自
 # 6. 自动取证 / 自动布线 / 导出（含渲染图，智能体看图自检）
 wishboard lceda evidence      # ERC + PCB DRC + Protel2 网表比对 → 自动写入 D3 证据
 wishboard lceda autoroute     # 自动建 pre_autoroute 检查点 + 极速布线 + 量测分级（见 autoroute-spec.md）
+wishboard lceda measure       # 只读量测当前布线（不改铜，用于手工后处理后的最终指标）
 wishboard lceda export        # gerber.zip / BOM / 坐标 / 网表 / PDF / pcb.png / schematic.png + BOM 摘要
 
 # 7. 打开旁观驾驶舱（默认 http://127.0.0.1:8765/）
@@ -80,7 +81,7 @@ wishboard qa export
 
 ### 可复现示范：`usb_c_3v3_breakout`
 
-第二块端到端验证板已沉淀在 [`examples/usb_c_3v3_breakout/`](examples/usb_c_3v3_breakout/README.md)：USB-C 16P 5V → 双 CC 5.1k → XC6206 3.3V → 10uF/100nF 滤波 → LED + 上拉按键 + 3V3/GND/BTN 排针（13 器件 / 7 网络，**按内容收紧的圆角矩形板框** `x30..1485, y+50..-990`，1455×1040mil≈37.0×26.4mm、四角 `radius=50mil`）。v3 布局把主电源/LED 链拉成 `y=-460` 水平中轴（C1→C2→U1→C4→C3→R3→D1），按键模块以 `x=1060` 为中心（R4 在 SW1 正上方），C2-U1 42.9mil / U1-C4 40.9mil 留约 1mm 返修通道；底层整面 GND 覆铜（`board.copper_pours`，layer 2，inset 10，solid）承担地回流、顶层全走线保持可读，8 个 GND 通孔焊盘设置 `Divergent` 热焊盘，底部加 2 个 M2 NPTH 安装孔（`board.mounting_holes`，87mil）；丝印位号/极性/板名统一避让。原理图按功能分 3 块（输入与 CC / LDO 与滤波 / 指示·按键·排针）；PCB 上 USB-C 座旋转 180° 使开口朝板上边/板外，板框上边 `y=+50mil` 完整包住连接器本体（前端距板边 14.45mil）。目录含 `board_ir.json`、`gen_board_ir.py`、`postroute_polish.py` 与实测记录（home22）：build ERC 0/0、底层覆铜 1 个、安装孔 2 个；首轮自动布线 `partial`（1619ms、飞线 24→1、DRC 4），人工后处理（VBUS 全顶层 24mil、GND 短桩+过孔入底层地、热焊盘、丝印）后再跑 `mode=keep` 得 `pass`（816ms、飞线 0、导线 138、过孔 14、总长 6380.35mil、DRC 0）；`lceda evidence` 网表 7↔7 0 不符、ERC/DRC 均 0，导出 8 个文件；最终工程/预览同步在 `exports/usb_c_3v3_breakout/`。同时记录了覆铜/热焊盘/安装孔 API、自动布线限界与焊接/SMT 工艺基线（见 `skill/references/pcb-playbook.md` 3.1 节）。
+第二块端到端验证板已沉淀在 [`examples/usb_c_3v3_breakout/`](examples/usb_c_3v3_breakout/README.md)：USB-C 16P 5V → 双 CC 5.1k → XC6206 3.3V → 10uF/100nF 滤波 → LED + 上拉按键 + 3V3/GND/BTN 排针（13 器件 / 7 网络，**按内容收紧的圆角矩形板框** `x30..1485, y+50..-990`，1455×1040mil≈37.0×26.4mm、四角 `radius=50mil`）。v4 布局把主电源/LED 链拉成 `y=-460` 水平中轴（C1→C2→U1→C4→C3→R3→D1），按键模块以 `x=1060` 为中心（R4 在 SW1 正上方），C2-U1 42.9mil / U1-C4 40.9mil 留约 1mm 返修通道；`R1(CC1)`/`R2(CC2)` 按真实 CC 引脚对位放在 `x=320/236, y=-390`，CC 顶层直连不交叉换层；底层整面 GND 覆铜（`board.copper_pours`，layer 2，inset 10，solid）承担地回流、顶层全走线保持可读，8 个 GND 通孔焊盘设置 `Divergent` 热焊盘，底部加 2 个 M2 NPTH 安装孔（`board.mounting_holes`，87mil）；丝印位号/极性/板名统一避让。原理图按功能分 3 块（输入与 CC / LDO 与滤波 / 指示·按键·排针）；PCB 上 USB-C 座旋转 180° 使开口朝板上边/板外，板框上边 `y=+50mil` 完整包住连接器本体（前端距板边 14.45mil）。目录含 `board_ir.json`、`gen_board_ir.py`、`postroute_polish.py` 与实测记录（home23）：build ERC 0/0、底层覆铜 1 个、安装孔 2 个；首轮自动布线 `partial`（1628ms、飞线 24→1、导线 102、过孔 3、总长 5161.66mil、DRC 2），人工后处理（R1/R2 共用 GND 过孔、VBUS 全顶层 24mil、GND 短桩+过孔入底层地、热焊盘、丝印）后**不再二次 autoroute**，只读 `lceda measure` 得 `pass` 快照（飞线 0、导线 68、过孔 10、总长 3770.54mil、DRC 0）；`lceda evidence` 网表 7↔7 0 不符、ERC/DRC 均 0，导出 8 个文件；最终干净工程/预览同步在全新目录 `exports/usb_c_3v3_breakout_v4/`（旧 `exports/usb_c_3v3_breakout/` 已作废）。同时记录了覆铜/热焊盘/安装孔 API、自动布线限界、二次 autoroute 冗余风险与焊接/SMT 工艺基线（见 `skill/references/pcb-playbook.md` 3.1 节）。
 
 ### 作为 MCP 侧车接入宿主
 

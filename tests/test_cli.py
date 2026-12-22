@@ -133,7 +133,7 @@ def test_cli_lceda_driver_commands_without_session(tmp_path):
     assert p.returncode == 0 and "minimal_blinky" in p.stdout
     p = _cli(home, "run", "start", "--title", "无会话", "--wish", "测试")
     assert p.returncode == 0, p.stderr
-    for cmd in ("build", "tree", "evidence", "export", "autoroute"):
+    for cmd in ("build", "tree", "evidence", "export", "autoroute", "measure"):
         p = _cli(home, "lceda", cmd)
         assert p.returncode == 1, f"{cmd} 应报错"
         assert "lceda init" in p.stderr

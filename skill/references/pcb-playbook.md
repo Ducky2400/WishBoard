@@ -78,12 +78,12 @@
 
 ### 顺序与策略
 
-1. **先关键后一般**：电源主干、USB 差分（如有）、晶振、传感器走线先手工布或约束好，再跑自动布线。
+1. **先关键后一般**：电源主干、USB 差分（如有）、晶振、传感器走线先手工布或约束好，再跑自动布线。连接器附近的阻容/下拉要按真实引脚左右对位（如 USB-C CC1/CC2 分别贴近其 pin 而不是按位号顺序摆），先消除结构性交叉再交给自动布线；否则自动布线只能靠换层绕行补救，既难看又会挤压电源通道。
 2. **自动布线按 `autoroute-spec.md` 执行**：官方极速引擎只当候选生成器；统一用 `wishboard lceda autoroute`（MCP：`lceda.autoroute`）调用，默认会先建 `pre_autoroute` 检查点，再启动 `ULTRA_FAST` 作业、轮询状态/停滞检测/超时取消、等 1.2s 后量测飞线/DRC/网络长度/过孔/线宽并分级 `pass / partial / failed`。不要再手写 `{optimization:2}` 之类零散参数直接调用；确需查签名用 `doc api`（`IPCB_AutoRoutingProps` / `EPCB_AutoRoutingOptimization` / `IPCB_AutoRouteEngineConfig`）。
 3. 关键参数（4.1.128 实测）：`existingPrimitiveMode`：`KEEP` 保留已有铜 / `REMOVE` 推倒重布；`engineConfig.layers` 只放启用信号层（`type==="SIGNAL" && layerStatus===1`）并按层分配 `V/H`；`engineConfig.classes` 给电源网络类设 `width/priority`，普通信号兜底 `width:10, priority:1`（单位 mil；默认 5V=24、3V3/GND=16、信号=10，可由 `--widths` 覆盖）；极速引擎忽略 `RoutingNets/cornerStyle/layers/ignoreNets` 等顶层字段；取消或超时会丢弃几何，不会留下半成品铜。
 4. **自动布线后必须审查**：`partial`/`failed` 不得声称已布通；先看 `artifacts/autoroute.json`（飞线是否清零、DRC `checkDetailed` 是否 `passed` 且无 `incomplete`、电源线宽是否达标），再把 `pcb_autoroute.png` / `pcb.png` 交给目视检查：电源线径、绕远、瓶颈、孤岛或细长「天线」走线、天线净空。不达标按 `autoroute-spec.md` 的重试/回退策略处理（最多 2 次自动重试，之后手工修或回滚检查点）。
-   - **实测限界（`examples/usb_c_3v3_breakout` v3，`J1 rotation=180`，底层 GND 覆铜）**：官方极速引擎只当信号候选，不保证 USB-C 多焊盘同网络全部连通——后处理前首轮 `partial`（1619ms、飞线 24→1 仅 `VBUS_5V`、DRC 4 项含槽孔间距与未连接）。且把 VBUS 绕到底层会切出长 U 形地槽并挤占 `R1/R2` 地过孔通道；本板最终**底层整面 GND、VBUS 全顶层 24mil**：`B4A9`/`A4B9` 两路 45° 通道汇入 `C1 pad1`，再 `C1→C2→U1 pin3`，8 个 SMD GND 走 16mil 短桩 + 12/24mil 过孔下底层地，USB-C 后侧两个外壳槽孔底层补线。`postroute_polish.py` 清掉自动 GND/VBUS 铜并重建后，再 `autoroute --mode keep` 得 **`pass`**（816ms、飞线 0、导线 138、过孔 14、总长 6380.35mil、DRC 0）。
-   - **DRC 抓不到机械/观感问题**：`SW1` 轻触开关本体中心没有铜/禁布对象，走线穿过开关体时 DRC 仍可能 0 错；只有放大看图才发现。收工前必须放大检查连接器槽孔、开关/按键/大件本体内部是否被走线穿过，以及所有连接器同网络引脚是否真连上（看飞线/DRC + 图），发现则人工绕行并重跑 `evidence` + `export`。v3 布局已把按键/开关区域改为底层地平面承接，避免在开关中心走长线。
+   - **实测限界（`examples/usb_c_3v3_breakout` v4，`J1 rotation=180`，底层 GND 覆铜）**：官方极速引擎只当信号候选，不保证 USB-C 多焊盘同网络全部连通——后处理前首轮 `partial`（1628ms、飞线 24→1 仅 `VBUS_5V`、导线 102、过孔 3、总长 5161.66mil、DRC 2 项含槽孔间距与未连接；`USB_CC1`/`USB_CC2` 已顶层直连）。且把 VBUS 绕到底层会切出长 U 形地槽并挤占 `R1/R2` 地过孔通道；本板最终**底层整面 GND、VBUS 全顶层 24mil**：`B4A9` 从 `(185.5,-262.4)` 下到 `y=-458`→45°到 `(205,-477.5)`→沿 R2/R1 下方到 `(378.13,-477.5)`→45°汇到 `(435,-420.63)`；`A4B9` 从 `(374.49,-262.4)` 下到 `y=-360.12`→45°汇到同点→水平入 `C1 pad1`，再 `C1→C2→U1 pin3`；R1/R2 底部 GND 焊盘 `(236,-419.66)`/`(320,-419.66)` 用 16mil 短线共享中间过孔 `(278,-419.66)`（12/24mil）入底层地，其余 SMD GND 走 16mil 短桩 + 12/24mil 过孔下底层地，USB-C 后侧两个外壳槽孔底层补线。**`postroute_polish.py` 清掉自动 GND/VBUS 铜并重建后禁止再跑 `autoroute --mode keep`**（旧版实测二次 keep 多写 56 根 GND/VBUS 线，导线 68→138、总长 3770→6380mil）；改用只读 `lceda measure` 得 **`pass` 快照**（飞线 0、导线 68、过孔 10、总长 3770.54mil、DRC 0）。
+   - **DRC 抓不到机械/观感问题**：`SW1` 轻触开关本体中心没有铜/禁布对象，走线穿过开关体时 DRC 仍可能 0 错；只有放大看图才发现。收工前必须放大检查连接器槽孔、开关/按键/大件本体内部是否被走线穿过，以及所有连接器同网络引脚是否真连上（看飞线/DRC + 图），发现则人工绕行并重跑 `evidence` + `export`。v4 布局已把按键/开关区域改为底层地平面承接，避免在开关中心走长线。
 5. 过孔：尽量少；电源换层至少 2 个过孔；不在焊盘上直接打孔（盘中孔除非板厂工艺明确支持）。GND 过孔是 stitching 主力（参考官方 613 过孔中 GND 占 249 个，约 41%），覆铜后在地铜关键位置成组打孔，别只把过孔当换层工具。
 6. **覆铜（IR 已支持，4.1.128 实测）**：GND 整板覆铜并与 GND 焊盘可靠连接；低密度双面板优先**底层整面 GND + 顶层走线/丝印可读**，高密度/高速再上四层板（信号/GND/电源/信号）或双面铺铜 + 缝合过孔。IR 写 `board.copper_pours: [{net:'GND', layer:2, inset:10, fill:'solid', name:'GND_BOTTOM', priority:0}]`；驱动调 `pcb_PrimitivePour.create(net, layer, complexPolygon, fillMethod, preserveSilos, name, priority, lineWidth, lock)` 后必须 `pcb_PrimitivePour.rebuildAllCopperRegions()` 并回读 `pours/poured_count`，再检查 DRC。**不要盲目双面实心 GND**：示范板实测顶层+底层都铺实心 GND 会让整板预览发红、顶层走线几乎不可读；若必须双面铺铜，先确认预览可读/网络高亮并留 stitching。铺铜要避开天线净空、安装孔、板边禁布区；局部电源岛单独网络，不与 GND 混铺。
 
@@ -105,13 +105,13 @@
    - `drc.errors` / `drc.warnings` / `drc.passed` / `drc.incomplete` / `drc.source`
    - `netlist.sch_nets` / `netlist.pcb_nets` / `netlist.mismatches`
    - `board.*`：`connectors_on_edge`、`mounting_holes`、`antenna_keepout`、`decoupling_near_pins`、`trace_widths_ok`、`outline_mm`（人工/读回核对）
-   - `autoroute.*`：自动布线摘要（`wishboard lceda autoroute` 自动写入）
+   - `autoroute.*`：自动布线摘要（`wishboard lceda autoroute` 自动写入）；人工后处理后的最终指标用只读 `wishboard lceda measure`（`artifacts/route_measure.json`），不要再跑 autoroute
 
 ## 6. 丝印与收尾
 
 - 位号不压焊盘、不糊成一片；极性标识（二极管、LED、电解电容、排针 1 脚）必须有。
 - **旋转 180° 器件位号方向**：4.1.128 实测 `rotation=180` 的器件（如 `D1`、转正后的 `J1`）其 `Designator` 属性即使 `rotation` 改 0/180、回读正常，渲染仍倒置；当前示范做法是隐藏该属性，并用 `pcb_PrimitiveString.create(layer=3, ...)` 在合适位置画正立的 `D1` / `J1`（见 `examples/usb_c_3v3_breakout/postroute_polish.py`）。其他位号用 `pcb_PrimitiveAttribute.modify(id,{x,y,rotation:0})` 挪到轮廓外空白处，再用 `pcb_PrimitiveString.create` 加人机标识。
-- **位号坐标是文字边界而不是中心**：4.1.128 `Designator` 属性 `origin=LEFT_BOTTOM`，改 `{x,y}` 时 `x` 是文字左边界、`y` 是底部；放位号时必须按文字宽度预留右侧余量并放大看 `pcb.png`，确认不越板边（含圆角/异形边）、不被铜线/过孔压住（示范板 v3：`U1` 位号左移避开 GND 过孔，`R3` 放 `(1080,-400)`、`+` 放 `(1170,-392)`、`LED` 放 `(1250,-392)`，三者留距不连读；`R4` 位号在右侧 `(1150,-620)`）。
+- **位号坐标是文字边界而不是中心**：4.1.128 `Designator` 属性 `origin=LEFT_BOTTOM`，改 `{x,y}` 时 `x` 是文字左边界、`y` 是底部；放位号时必须按文字宽度预留右侧余量并放大看 `pcb.png`，确认不越板边（含圆角/异形边）、不被铜线/过孔压住（示范板 v4：`U1` 位号左移避开 GND 过孔，`R3` 放 `(1080,-400)`、`+` 放 `(1170,-392)`、`LED` 放 `(1250,-392)`，三者留距不连读；`R4` 位号在右侧 `(1150,-620)`）。
 - 丝印文字不要被长走线穿过（黄色字压在蓝/红线上会难读）：调整文字位置，或把该支路改到底层绕行；改完必须重新导出 `pcb.png` 放大复核。
 - **人机接口标识上丝印**：按键/复位/BOOT 等写明 `RESET`、`BOOT`、`PWRON`；接口标 `+`、`-`、`3V3`、`GND`、`SDA`、`SCL` 等；参考官方开发板 17 条 `STRING` 全用于这些标识与引脚名，不是只放参考位号。
 - 板面丝印写清：板名、版本号、日期；测试点/接口功能标注。
