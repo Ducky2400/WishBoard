@@ -69,7 +69,9 @@
 - **Source API 写入要点（4.1.128 实测）**：
   - `SCH_SourcePrimitiveComponent.add` 的 `projectId` 取 `DMT_Project.getCurrentProjectInfo().uuid`，`libraryUuid` 取 `LIB_LibrariesList.getSystemLibraryUuid()`，`name` 用 `LIB_Device.searchByProperties({supplierId}, …, 5, 1)` 返回项的 `name`；同一立创料号可能返回多个候选（如 C124375），**必须按库内名称精确匹配**再放置。
   - **导线跨组并网坑**：`SCH_SourcePrimitiveWire.add` 每次调用是独立导线组，两个组只在端点几何相接不会自动并网（T 型、拐角、延长线都会被 ERC 报悬空）。必须给每段导线显式传同一 `net`（`{identity, net, line}`），或把整条连续路径写成单次折线；不同网络严禁让导线交叉/重叠。T 型交点用坐标对齐的独立段 + 同一 `net`。
-  - 电源/地符号用 `SCH_SourcePrimitiveComponent.addNetFlag({type, net, x, y, rotation})`，枚举写全称 `ESCH_SourcePrimitiveComponentNetFlagType.POWER` / `.GROUND`；锚点就是连接点，优先用短引线 + 就近电源符号，避免长导线穿过器件符号。
+  - **引脚必须是导线组端点**：器件引脚落在某条折线的中间途经点/拐点不算连接（4.1.128 实测：C1 两个引脚落在长折线拐点上，Protel2 网表直接缺 C1）。3 引脚及以上网络的标准画法：**主干导线**两端接两颗引脚、中间留一个坐标对齐的 T 接点，**支线导线**一端接第三颗引脚、另一端接该 T 接点，两段显式写同一 `net`；引脚多时按同样方式挂支线。
+  - **少出重复网络标签/电源符号**：每个网络只放 **1 个**电源符号（放在主干折线的拐点上，锚点即连接点）；不要再给每个分支各放一组电源符号。布局时让连接器引脚朝向绕线一侧（如 J1 朝左，VCC 主干从上方绕、GND 主干从下方走），可避免导线交叉；多引脚网络尽量控制为「一条主干 + 最少支线」，每条导线组会各显示一次网络名，组数越少图上文字越干净。
+  - 电源/地符号用 `SCH_SourcePrimitiveComponent.addNetFlag({type, net, x, y, rotation})`，枚举写全称 `ESCH_SourcePrimitiveComponentNetFlagType.POWER` / `.GROUND`；锚点就是连接点，优先放在主干拐点，避免长导线穿过器件符号。
   - 器件默认属性（不传 `properties`）能保留库自带 Value/Name（如 `1kΩ`、`100nF`）；不要随意覆盖 `Value/Name`，否则可能增加 `ATTRMATCHCODE` 类警告。库默认属性仍可能带 1 条非阻塞 `ATTRMATCHCODE` 警告，按 warning 记录原因即可。
   - 写后等 `waitForPersistReady` 再留约 1.2s；先以**读回引脚坐标 + Protel2 网表逐引脚对账**为准，再看图，不要靠“看起来接上了”。
 - **网表必须在激活原理图页后读取**：`SCH_Netlist.getNetlist('Protel2')` 在 PCB 激活时可能返回空字符串（实测）；读取失败时用 `SCH_ManufactureData.getNetlistFile('name','Protel2')` 兜底。
