@@ -485,6 +485,19 @@ def test_driver_build_minimal_success_and_guards(tmp_path):
         LcedaDriver(bad_pad).build_minimal("sess-x")
 
 
+def test_schematic_sheet_template_gets_dedicated_designator_before_parts(tmp_path):
+    """图纸模板不能占用 U1 默认位号，否则真实器件 U1（如 LDO）会 DUPLICATE_DESIGNATOR。"""
+    client = FakeScriptClient(tmp_path)
+    client.sch_netlist = MIN_NET
+    client.pcb_netlist = MIN_NET
+    LcedaDriver(client).build_minimal("sess-x")
+    code = next(c for c in client.codes if "const IR = " in c and "addNetFlag" in c)
+    assert "designator: 'SHEET'" in code
+    assert "primitiveId: placedSheet.primitiveId" in code
+    assert "if (!renamedSheet || !renamedSheet.ok)" in code
+    assert code.index("designator: 'SHEET'") < code.index("for (const c of IR.components)")
+
+
 def test_run_build_writes_ir_and_events(store, run_with_ws, monkeypatch):
     rid = run_with_ws["id"]
     store.update_state(rid, session_id="sess-x")

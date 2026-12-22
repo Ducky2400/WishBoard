@@ -857,12 +857,19 @@ try {
     const placedSheet = must(await eda.sch_SourcePrimitiveComponent.add({
       ...identity, libraryUuid: sysLibUuid, name: exact.name, x: 0, y: 0, rotation: 0,
     }), '放置图纸模板 ' + sheetCfg.drawing_symbol);
+    // 图纸模板放置后 EDA 会占用默认位号 U1，导致真实器件 U1（如 LDO）重名；改成专用隐藏位号。
+    const renamedSheet = await eda.sch_SourcePrimitiveComponent.update({
+      ...identity, primitiveId: placedSheet.primitiveId, designator: 'SHEET',
+    });
+    if (!renamedSheet || !renamedSheet.ok) {
+      throw new Error('图纸模板位号改为 SHEET 失败: ' + JSON.stringify(renamedSheet));
+    }
     try {
       await eda.sch_SourcePrimitiveComponent.updateAttribute({
         ...identity, primitiveId: placedSheet.primitiveId, key: 'Designator', keyVisible: false, valueVisible: false,
       });
     } catch (e) {}
-    sheet = { primitiveId: placedSheet.primitiveId, name: exact.name, designator: placedSheet.designator || null };
+    sheet = { primitiveId: placedSheet.primitiveId, name: exact.name, designator: 'SHEET' };
     if (sheetCfg.show_title_block || sheetCfg.title_block) {
       let ready = false;
       for (let i = 0; i < 30; i++) {
