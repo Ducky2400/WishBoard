@@ -30,7 +30,7 @@ description: >-
 6. **人工边界**：只有真正付款下单需要用户亲自确认；工程操作全部直接执行。
 7. **诚实边界**：遇到不可行（电流、面积、热、超纲）要明说并给替代方案；不虚构结果，不在未校验时声称「可下单」。
 8. **交付物**：ERC/DRC 结果、网表校验、BOM 与成本、Gerber/BOM/坐标文件/PDF/3D（可选）/渲染图、QA 报告、下单清单。
-9. **看效果再收工**：每轮原理图/布局/布线/修 DRC 后，用 `wishboard lceda export`（或 `lceda.export`）导出 `schematic.png` / `pcb.png` 等渲染图并实际看图自检，不能只看数值。
+9. **看效果再收工**：每轮原理图/布局/布线/修 DRC 后，用 `wishboard lceda export`（或 `lceda.export`）导出 `schematic.png` / `pcb.png` 等渲染图并实际看图自检，不能只看数值；放大看连接器本体/机械槽孔、开关/按键本体中心与旋转器件的位号方向（这些 DRC 不一定报）。
 10. **自动布线按规范来**：参见 `skill/references/autoroute-spec.md`——自动布线只是候选生成器，调用、轮询/取消、衡量、分级、重试与回退都按该规范执行；`partial`/`failed` 不得声称已布通。
 
 ## 需求提问（以效果为准）

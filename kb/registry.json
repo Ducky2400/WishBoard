@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "参考工法库种子（拓展方向）。verification 为 unverified 的条目尚未完成采集与校验，仅供参考，不构成已验证结论。",
+  "note": "参考工法库种子（拓展方向）。verification=unverified 表示尚未完成采集与校验；L1 表示已对照器件手册/典型应用并在示范板 examples/usb_c_3v3_breakout 上通过 ERC/DRC/网表对账与自动布线实测，尚未实板验证；两种都不构成可直接复用的保证。",
   "blocks": [
     {
       "id": "usb_c_5v_input",
@@ -12,8 +12,8 @@
       "params": {"connector": ["16pin_power_only"], "cc_resistor": ["5.1k_dual"]},
       "constraints": ["仅受电，不含 USB 数据；如需数据需换带 D+/D- 的 16P 全功能口"],
       "layout_ref": "layout_usb_c_edge",
-      "provenance": {"type": "datasheet", "ref": "USB Type-C 规范 / 典型受电电路（待采集核对）"},
-      "verification": "unverified"
+      "provenance": {"type": "datasheet", "ref": "USB Type-C 规范 / 典型受电电路；示范板 examples/usb_c_3v3_breakout（C165948 + CC 5.1k×2，外壳 1..4 接 GND，EDA 实测）"},
+      "verification": "L1"
     },
     {
       "id": "ldo_3v3",
@@ -25,8 +25,8 @@
       "params": {"max_current_ma": ["300", "500"]},
       "constraints": ["压差乘以电流的发热需核算；负载 >300mA 时须校验温升"],
       "layout_ref": "layout_ldo_near_load",
-      "provenance": {"type": "datasheet", "ref": "待选型后按手册典型应用采集"},
-      "verification": "unverified"
+      "provenance": {"type": "datasheet", "ref": "XC6206P332MR-G 数据手册典型应用（10uF+100nF）；示范板 examples/usb_c_3v3_breakout（EDA 实测）"},
+      "verification": "L1"
     },
     {
       "id": "lipo_charger",
@@ -90,8 +90,8 @@
       "params": {"led_count": ["1", "2", "3"]},
       "constraints": ["LED 限流电阻按电源电压与颜色压降计算"],
       "layout_ref": "layout_ui_edge",
-      "provenance": {"type": "datasheet", "ref": "器件手册典型应用（待采集核对）"},
-      "verification": "unverified"
+      "provenance": {"type": "datasheet", "ref": "器件手册典型应用；示范板 examples/usb_c_3v3_breakout（LED 1k 限流、按键 10k 上拉，EDA 实测）"},
+      "verification": "L1"
     },
     {
       "id": "buzzer",
@@ -116,8 +116,8 @@
       "edge": "front",
       "keepout_mm": 2.0,
       "size_mm": [9.0, 7.5],
-      "provenance": {"type": "self", "ref": "待采集自专业版布局并 DRC 通过"},
-      "verification": "unverified"
+      "provenance": {"type": "self", "ref": "示范板 examples/usb_c_3v3_breakout：J1 贴板上边、CC 电阻紧邻；自动布线 VBUS 曾穿连接器本体/槽孔，人工底层绕行后 DRC 0 / autoroute pass"},
+      "verification": "L1"
     },
     {
       "id": "layout_module_antenna_keepout",

@@ -17,7 +17,7 @@ WishBoard 是挂在主流 Agent 平台上的扩展套件，不是又一个画图
 | 模块 | 状态 |
 |---|---|
 | `wishboard` 包：`lceda` 驱动（doctor / mode / open / invoke / session / doc / format validate） | ✅ 已实现（按官方 CLI 文档封装，子进程管道读取 JSON 信封） |
-| 结构化写入与最小电路闭环（`wishboard/circuit.py` + `driver.build_minimal`）：IR → 原理图 Source 写入（复杂页可选功能块框/标题、显式 NC 支持；简单测试电路不分块）→ ERC/网表对账 → PCB 导入/板框/布局 → 自动布线 | ✅ 已实现（4.1.128 实测 `minimal_blinky`：4 器件/3 网络，ERC 0 错、网表 3↔3 一致、自动布线 pass、D3 pass；参考工程校准见 `docs/reference-candis-s31.md`） |
+| 结构化写入与最小电路闭环（`wishboard/circuit.py` + `driver.build_minimal`）：IR → 原理图 Source 写入（复杂页可选功能块框/标题、显式 NC 支持；简单测试电路不分块）→ ERC/网表对账 → PCB 导入/板框/布局 → 自动布线 | ✅ 已实现（4.1.128 实测 `minimal_blinky` 4 器件/3 网络 + 外部 IR 示范板 `usb_c_3v3_breakout` 13 器件/7 网络：ERC 0/0、网表 0 不符、自动布线 pass；参考工程校准见 `docs/reference-candis-s31.md`） |
 | 托管编排驱动（`wishboard/driver.py`）：工作区骨架 `.eprj3` 建工程、文档树与就绪等待、画布激活、ERC/DRC/网表自动取证、制造文件与渲染图导出、自动布线量化分级 | ✅ 已实现（4.1.128 实测校准；CLI `wishboard lceda init/build/tree/evidence/export/autoroute/close`） |
 | 托管运行状态与事件时间线（`runs/<id>/events.jsonl`） | ✅ 已实现 |
 | 检查点快照 / 回滚 / 校验（`checkpoint`；回滚前自动关闭本次运行的 EDA 会话，避免编辑器反向覆盖） | ✅ 已实现 |
@@ -27,7 +27,7 @@ WishBoard 是挂在主流 Agent 平台上的扩展套件，不是又一个画图
 | MCP stdio 侧车（`drive.*` / `lceda.*` / `qa.*` / `kb.*` / `spec.card`，21 个工具） | ✅ 已实现 |
 | 本地旁观驾驶舱（SSE 动作流、检查点时间线、截图、暂停/继续/回滚） | ✅ 已实现 |
 | 施工规范：`skill/SKILL.md` + `skill/references/`（原理图手册 / PCB 手册 / 自动布线调用与衡量规范 / 阶段清单） | ✅ 已实现 |
-| 参考工法库种子（10 条积木 + 11 条规则，积木均为 unverified 种子） | ✅ 已入库（尚待采集验证） |
+| 参考工法库种子（10 条积木 + 11 条规则，4 条按示范板校准为 L1、其余 unverified 种子） | ✅ 已入库（尚待更多采集与实板验证） |
 | 5 个测试案例结构 + CI 校验 | ✅ 结构就绪；`transcript` 待真实运行录制 |
 | 通用从零构图 / 任意多页原理图 / 通用自动布局策略（v0 仅内置 `minimal_blinky`）、聚合透传官方 MCP、HTTP MCP 模式、实板验证 | ⏳ 规划中 |
 
@@ -77,6 +77,10 @@ wishboard qa report
 wishboard qa diff 001 002
 wishboard qa export
 ```
+
+### 可复现示范：`usb_c_3v3_breakout`
+
+第二块端到端验证板已沉淀在 [`examples/usb_c_3v3_breakout/`](examples/usb_c_3v3_breakout/README.md)：USB-C 16P 5V → 双 CC 5.1k → XC6206 3.3V → 10uF/100nF 滤波 → LED + 上拉按键 + 3V3/GND/BTN 排针（13 器件 / 7 网络，1500×1000mil）。目录含 `board_ir.json`、`gen_board_ir.py`、`postroute_polish.py` 与实测记录：ERC 0/0、网表 7↔7 0 不符；首次自动布线因 VBUS 穿过 USB-C 本体/槽孔被 DRC 判 `partial`，人工改底层绕行后重跑 `pass`（804ms、飞线 0、DRC 0）；同时记录了“DRC 抓不到开关中心走线”“旋转 LED 位号倒置”等 4.1.128 实测限界与处理方式。
 
 ### 作为 MCP 侧车接入宿主
 
@@ -186,6 +190,7 @@ wishboard case validate --dir cases --replay
 ├── skill/
 │   ├── SKILL.md             宿主 Agent 的施工纪律与工作流（常驻）
 │   └── references/          按阶段读取：schematic-playbook.md / pcb-playbook.md / autoroute-spec.md / checklists.md
+├── examples/usb_c_3v3_breakout/  第二块端到端验证板示范（外部 IR + live 后处理脚本 + 实测记录）
 ├── docs/architecture.md     架构：托管循环、旁观协议、检查点策略、知识库
 ├── kb/                      参考工法库（registry.json / rules.json / verification.example.json，拓展方向）
 ├── spec/                    BoardSpec JSON Schema 与 A 类字段表

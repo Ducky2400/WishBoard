@@ -30,6 +30,7 @@
 
 ### 电源入口（典型：USB Type-C 5V 受电）
 - CC1、CC2 **各自**通过 5.1kΩ 下拉到 GND（受电端不能共用一颗，也不要省略）；只供电可选用 16P 受电口。
+- 16P 受电口的外壳/EH 脚按真实工程规范接 GND（示范：`examples/usb_c_3v3_breakout`，`J1-1..4` 接 GND）；剩余未用信号脚逐个显式标 NC。
 - VBUS 放输入滤波（如 100nF + 10µF），按需加自恢复保险丝 / TVS。
 - 需要 USB 数据才接 D+/D−；纯供电不必接。
 
@@ -58,19 +59,19 @@
 
 ### 收尾细节
 - 未用引脚按手册标 **NC** 或接固定电平，尤其 CMOS 输入不悬空；未用运放/门电路按手册处理。参考工程 9 页共 **116 个显式 No-Connect**（ESP32-S31 单页 72 个），图上显示红色 X；**不要留空**——空着会被读图者/ERC 当成漏接。在 WishBoard IR 中写 `schematic.no_connects: ["J1-9"]`，驱动调用 `SCH_SourcePin.setNoConnect` 落红 X，并在写前校验引脚存在、未同时接入网络。
-- 目标不是“NC 越多越像官方”，而是每个未用引脚都有明确决定：接入网络或显式标 NC；NC 数量异常多时先核对是否漏画功能。
+- 目标不是“NC 越多越像官方”，而是每个未用引脚都有明确决定：接入网络或显式标 NC；NC 数量异常多时先核对是否漏画功能。引脚密集的符号（如实测 `TYPE-C-31-M-12` 16P）上，NC 红叉可能压到固定引脚号——保留正品库器件与显式 NC，记录为符号观感限界，不为了画面删 NC。
 - 预留测试点：`3V3`、`VBUS_5V`、`GND`、`UART_TX`、`EN`。
 - 最后通读一遍：网络名一致、位号无重复、每个引脚都有去向；复杂页每块有框有标题，简单测试电路不强行加框、不出现临时探测器件。
 
 ## 4. 写入纪律
 
 - 优先用批量 Source API；单次 `invoke` 分批 20–25 个器件/对象，大段脚本写成文件走 `--code-file`。
-- **结构化 IR 优先**：能从零自动画的场景，先形成 `wishboard/circuit.py` 同构的 IR（器件立创料号+库内名称、期望网络表、可选显式 `net` 的导线、电源符号、A4 图纸与标题栏、可选功能块外框/标题 `blocks`、图面注释 `texts`、未用引脚 `no_connects`、属性文字位置、板框/布局），由驱动统一写入并在写后对账；内置最小范式为 `minimal_blinky`（简单测试电路，`blocks=[]`），CLI：`wishboard lceda build --circuit minimal_blinky`；自定义 IR：`wishboard lceda build --ir board.json`（MCP `lceda.build` 传 `ir` 对象），写前先 `validate_ir`，写后仍走全引脚去向强校验、ERC 与原理图/PCB 网表逐项对账。
+- **结构化 IR 优先**：能从零自动画的场景，先形成 `wishboard/circuit.py` 同构的 IR（器件立创料号+库内名称、期望网络表、可选显式 `net` 的导线、电源符号、A4 图纸与标题栏、可选功能块外框/标题 `blocks`、图面注释 `texts`、未用引脚 `no_connects`、属性文字位置、板框/布局），由驱动统一写入并在写后对账；内置最小范式为 `minimal_blinky`（简单测试电路，`blocks=[]`），CLI：`wishboard lceda build --circuit minimal_blinky`；自定义 IR：`wishboard lceda build --ir board.json`（MCP `lceda.build` 传 `ir` 对象），写前先 `validate_ir`，写后仍走全引脚去向强校验、ERC 与原理图/PCB 网表逐项对账。完整外部 IR 示范见 `examples/usb_c_3v3_breakout/`（USB-C 16P + XC6206 LDO + LED/按键/3P 排针，13 器件 / 7 网络，A4 图框标题栏完整、简单测试电路不分块）。
 - `invoke` 的 JS 代码必须**顶层 `return`**；用 `(async () => { ... })()` 作为表达式会得到空 `value`（实测坑）。
 - 写完、读回或跑 ERC 前：先激活原理图页（`dmt_EditorControl.openDocument(pageUuid)` → `waitForDocumentReady(tabId, 30000)`），再 `SCH_Document.waitForAllDocsConsistent()`；需要落盘时再等 `waitForPersistReady`。
 - **Source API 写入要点（4.1.128 实测）**：
   - `SCH_SourcePrimitiveComponent.add` 的 `projectId` 取 `DMT_Project.getCurrentProjectInfo().uuid`，`libraryUuid` 取 `LIB_LibrariesList.getSystemLibraryUuid()`，`name` 用 `LIB_Device.searchByProperties({supplierId}, …, 5, 1)` 返回项的 `name`；同一立创料号可能返回多个候选（如 C124375），**必须按库内名称精确匹配**再放置。
-  - **图纸与标题栏（4.1.128 实测）**：不要留空图纸。用 `lib_Device.search('Drawing-Symbol_A4', sysLibUuid, undefined, ELIB_SymbolType.DRAWING, 10, 1)` 找到系统库图纸符号，再用 `sch_SourcePrimitiveComponent.add({projectId, schematicName, pageName, libraryUuid, name:'Drawing-Symbol_A4', x:0, y:0})` 放置；它会自动分配 `U1`，用 `sch_SourcePrimitiveComponent.updateAttribute({...identity, primitiveId, key:'Designator', keyVisible:false, valueVisible:false})` 隐藏。放完等 `dmt_Schematic.getSchematicPageInfo(pageUuid)` 的 `titleBlockData` 非空后，用 `dmt_Schematic.modifySchematicPageTitleBlock(true, patch)` 写标题栏。**坑**：`Version` / `Page Size` 等字段写 `value` 时 `showTitle` 和 `showValue` 都传 `false`——标题栏单元格仍会显示值；若传 `showValue:true`（或 `showTitle:true`）会在图框外多渲染一遍“V1.0 / A4 / Version : …”杂字。`Size` 是写页幅的专用 key（A4=1170×825，单位 10mil）；不要给模板没有预置位置的字段（如 `Name`）赋值，否则会掉到图框外。
+  - **图纸与标题栏（4.1.128 实测）**：不要留空图纸。用 `lib_Device.search('Drawing-Symbol_A4', sysLibUuid, undefined, ELIB_SymbolType.DRAWING, 10, 1)` 找到系统库图纸符号，再用 `sch_SourcePrimitiveComponent.add({projectId, schematicName, pageName, libraryUuid, name:'Drawing-Symbol_A4', x:0, y:0})` 放置；**它默认会占用位号 `U1`**，如果板上有真实器件 `U1`（如 LDO）会触发 `DUPLICATE_DESIGNATOR`。放置后必须先调用 `sch_SourcePrimitiveComponent.update({...identity, primitiveId: placedSheet.primitiveId, designator:'SHEET'})` 改名为专用位号（不能传空串，会 `DESIGNATOR_INVALID`），再用 `sch_SourcePrimitiveComponent.updateAttribute({...identity, primitiveId, key:'Designator', keyVisible:false, valueVisible:false})` 隐藏；驱动已固化该顺序并有回归测试。放完等 `dmt_Schematic.getSchematicPageInfo(pageUuid)` 的 `titleBlockData` 非空后，用 `dmt_Schematic.modifySchematicPageTitleBlock(true, patch)` 写标题栏。**坑**：`Version` / `Page Size` 等字段写 `value` 时 `showTitle` 和 `showValue` 都传 `false`——标题栏单元格仍会显示值；若传 `showValue:true`（或 `showTitle:true`）会在图框外多渲染一遍“V1.0 / A4 / Version : …”杂字。`Size` 是写页幅的专用 key（A4=1170×825，单位 10mil）；不要给模板没有预置位置的字段（如 `Name`）赋值，否则会掉到图框外。
   - **人画图布局**：按功能自然留白分区（如 J1 输入 / C1 去耦 / R1+D1 指示灯），横平竖直；每块用短导线 + 就近电源符号，**不要把 VCC/GND 拉成横跨整页的长总线**。连接器可单独放一侧。简单测试电路不画块框、不加大标题；复杂页才用 `blocks`：外框 `sch_SourcePrimitiveRectangle.add({...identity, x, y, width, height})`（x/y 为左下角、y 向上；无样式参数，渲染为蓝色细边框），块标题用旧图元接口 `sch_PrimitiveText.create(x, y, content, rotation, '#9900FF', 'Arial', 22, true, false, false, 1)`（`alignMode=1` 左对齐；无样式参数的 `sch_SourcePrimitiveText.add` 只能作回退），写完标题后统一等 `waitForPersistReady`。元件值/小注释可用 `sch_SourcePrimitiveText.add({projectId, schematicName, pageName, text, x, y})`；属性文字压到符号时用 `sch_SourcePrimitiveComponent.updateAttribute({...identity, primitiveId, key:'Designator'|'Name', x, y})` 挪开（`x/y` 为图页绝对坐标）。
   - **未用引脚 No-Connect（4.1.128 实测）**：`sch_SourcePin.setNoConnect({...identity, primitiveId, pinId, noConnect:true})` 可用（beta，自 4.1.116），需先从 `getAllPinsByPrimitiveId()` 读回每脚 `pinId`（形如 `<组件图元ID>-<引脚后缀>`）；设置成功后图上渲染红色 X，且网表/ERC 不再把它当悬空。
   - **全引脚去向强校验（驱动层，已实测）**：放完器件后，驱动用回读的 `pinId` 引脚表核对“每个真实库引脚要么在 `nets`，要么在 `no_connects`”；缺一个就在导入 PCB 前抛 `DriverError`，不会靠 ERC 默认宽松规则漏过。测试时用 `J2` 两脚全 NC：`noConnects` 回传 2 个 `noConnect:true`、ERC 0 errors、原理图/PCB 网表一致、图上两脚均显示红 X。

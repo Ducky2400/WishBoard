@@ -116,7 +116,8 @@ const handle = await eda.pcb_Document.startAutoRouting(props); // → { jobId }
 - [ ] 没有绕大圈、跨板长蛇形线；关键信号（时钟、USB、传感器）路径合理
 - [ ] 没有明显瓶颈：走线全部挤在单层或单通道，或过孔异常密集
 - [ ] 没有悬空/细长「天线」stub、孤岛铜皮；未连通网络（飞线）为 0
-- [ ] 丝印位号可读、未压焊盘；极性标识清晰（以 `schematic.png`/渲染图为准）
+- [ ] 走线没有穿过连接器本体/机械槽孔、开关/按键/大件本体内部（DRC 不一定报，需放大看图）
+- [ ] 丝印位号可读、未压焊盘、旋转器件位号未倒置；极性标识清晰（以 `schematic.png`/渲染图为准）
 - [ ] 天线净空区无走线无覆铜；安装孔周围禁布区无铜
 - [ ] DRC 截图/结果与渲染图一致；DRC `passed` 且无 `incomplete`
 
@@ -126,6 +127,10 @@ const handle = await eda.pcb_Document.startAutoRouting(props); // → { jobId }
 
 - 清空布线后飞线 5 条 → `ULTRA_FAST` 作业 ~0.8s 完成（进度 2%→100%）→ 飞线回到 0；日志「已写回：过孔 8、导线 26」；实测过孔 8、导线 26、线宽 10–16 mil；PCB DRC `checkDetailed`：`state=passed, totalCount=0`；网络总长度下降（$1N4 1563→1242 mil，GND 1536→1459 mil）。这一结果仅作**样例**，不代表其他板子也这么快/这么稳；每次仍按本规范实测分级。
 - 新建空骨架板直接跑自动布线：作业 `failed`（`AUTO_ROUTE_FAILED`：未读到板框），驱动正确判为 `failed`，并保留检查点与截图供排查。
+- **第二块验证板 `examples/usb_c_3v3_breakout`（13 器件 / 7 网络 / 1500×1000mil，USB-C + LDO + LED/按键/3P 排针）**：
+  - 第 1 次 `ULTRA_FAST`（`mode=keep`）1627ms 完成、飞线 29→0，但 **`partial`：DRC 1 error**——`VBUS_5V` 24mil 顶层竖线从 USB-C 焊盘 `B4A9` 直下穿过连接器本体并擦到机械槽孔 `Slot Region`（clearance≈1.18mil）。说明自动布线器不识别连接器本体/槽孔禁布；
+  - 人工把 VBUS 改到底层绕过连接器，并把另一条从 `SW1` 开关中心穿过的 GND 顶层斜线改到底层绕开关外侧；再跑 `mode=keep` 保留手工铜 → **`pass`**：804ms、飞线 0、7/7 网络有长度、过孔 7、导线 128、总长 6853.6mil、线宽 10–24mil、DRC `passed` 0 错；
+  - **注意**：穿过 `SW1` 开关中心的 GND 斜线当时 DRC 为 0 错（开关中心无铜/禁布对象），靠放大看 `pcb.png` 才发现并人工绕行。因此视觉自检必须专门看连接器槽孔、开关/按键本体、旋转器件位号方向，数值 pass 不等于可以免看。详细复现与数据见 `examples/usb_c_3v3_breakout/README.md`。
 
 ## 7. 与其他规范的关系
 

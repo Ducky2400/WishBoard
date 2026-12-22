@@ -11,6 +11,7 @@
 
 ### 原理图（→ 检查点 `schematic_built`）
 - [ ] 网络命名表、位号段已统一；位号无重复；跨页用网络标签或端口；短导线直接接电源符号/引脚时不重复标网名
+- [ ] A4 图框与标题栏完整；图纸模板已改专用位号 `SHEET` 并隐藏，不与真实器件 `U1` 等重名（驱动已内置）
 - [ ] 复杂页每个功能块有蓝色外框 + 紫色标题（IR `schematic.blocks`，`validate_ir` 检查宽高与标题），标题不压电源符号/位号；简单测试电路不强行分块（`blocks=[]`）；单页过密（> 50 个带位号器件或 > 3 块）已拆页或说明；无临时探测器件
 - [ ] 电源树每路有来源、电压、电流估算、去耦电容
 - [ ] 适用时：USB-C 双 CC 5.1kΩ 下拉；锂电充电管理电路；I2C 上拉（整条总线一组）且地址无冲突
@@ -37,7 +38,7 @@
 - [ ] 自动布线按 `autoroute-spec.md`：统一用 `wishboard lceda autoroute`（默认先建 `pre_autoroute` 检查点）；作业轮询/停滞/超时取消由驱动处理
 - [ ] 看 `artifacts/autoroute.json`：`status == pass`（作业 `completed`，DRC `passed` 且无 `incomplete`，飞线 `after.ratlines == 0`，PCB 网络数 > 0）；`partial/failed` 不得声称布通，按规范重试/回退/手工修
 - [ ] 线宽分级达标（核对 `tracks.min_width_mil / max_width_mil` 与 `widths_mil`）；电源主干加粗、细间距扇出只做短段；GND 覆铜 + 缝合过孔（GND 过孔通常占比最高）；净空区/连接器/安装孔禁布区不覆铜
-- [ ] 打开 `artifacts/pcb_autoroute.png` / `pcb.png` 目视检查：电源线宽、绕远、瓶颈、孤岛/天线 stub、净空、丝印（按键/接口/极性标识）
+- [ ] 打开 `artifacts/pcb_autoroute.png` / `pcb.png` 目视检查：电源线宽、绕远、瓶颈、孤岛/天线 stub、净空、丝印（按键/接口/极性标识）；并放大确认走线没有穿过连接器本体/机械槽孔、开关/按键中心（DRC 可能不报），旋转 180° 器件位号未倒置、丝印文字不被走线穿过
 - [ ] 记录证据：`board.trace_widths_ok`、`board.connectors_on_edge`（如布局有调整）；`autoroute.*` 由驱动自动写入
 
 ### DRC（→ 检查点 `drc_clean`）
@@ -123,6 +124,7 @@ MCP 侧车：`lceda.init` / `lceda.tree` / `lceda.evidence` / `lceda.export` / `
 | `docs/reference-candis-s31.md` | 立创·Candis-ESP32S31 官方开发板参考校准（9 页原理图/6 层 PCB 实测指标与局限） | 经验阈值被 `schematic-playbook` / `pcb-playbook` / 本清单引用；不直接作为自动规则 |
 | `references/autoroute-spec.md` | 自动布线参数/轮询取消、衡量口径、分级与回退、视觉自检清单 | `autoroute.*` 实测摘要 + `artifacts/autoroute.json`；不替代 D3 |
 | `references/checklists.md` | 阶段验收与证据记录 | D1–D5 全量 + 自动取证入口 |
+| `examples/usb_c_3v3_breakout/` | 第二块端到端验证板示范（外部 IR、USB-C/LDO/LED/按键/排针、自动布线限界与后处理脚本） | 可复现 `board_ir.json` + `postroute_polish.py`；实测数据见目录 README |
 | `kb/rules.json` | 规则编号、check_type、阈值说明 | `qa.py` 按编号实现 |
 
 新增一条规范时先问：**能不能变成一条 QA 检查？** 能就进 `kb/rules.json` + `wishboard/qa.py` 并写测试；不能（审美、经验）才留在 playbook 里当技巧。
