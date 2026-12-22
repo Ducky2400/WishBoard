@@ -7,9 +7,9 @@
     "name": "Board1",
     "outline_mil": {
       "x": 0,
-      "y": 0,
+      "y": 50,
       "width": 1500,
-      "height": 1000,
+      "height": 1050,
       "line_width": 10
     }
   },

@@ -95,6 +95,8 @@ for c in comp_specs:
 # J2 rot0 anchor (1070,470): pin1 (1050,480), pin2 (1050,470), pin3 (1050,460)
 # PCB: J1 anchor (280,-165) rotation=180 => 开口朝板上边/板外，焊盘行朝板内 y=-262.4，
 #      外壳槽孔 y=-67.6/-232.2，R1/R2 紧邻焊盘行放在 y=-380。
+#      封装外廓（本体）在 rot180 后 world y 范围约 -253.8..+35.55mil（前端探出 0 边约 35.55mil）；
+#      板框上边向上扩到 y=+50（1500×1050mil），把 USB-C 本体完整包在板框内，前端距板边约 14.45mil，避免“出板”。
 
 nets = {
     "VBUS_5V": ["J1-A4B9", "J1-B4A9", "C1-1", "C2-1", "U1-3"],
@@ -199,7 +201,7 @@ ir = {
     "description": "USB-C 16P 5V 输入（CC 5.1k×2 受电识别）→ XC6206 3.3V LDO → 3.3V 指示灯、按键上拉与 1x3P 测试排针；含多电源域、显式 NC 与自动布线验证。",
     "board": {
         "name": "Board1",
-        "outline_mil": {"x": 0, "y": 0, "width": 1500, "height": 1000, "line_width": 10},
+        "outline_mil": {"x": 0, "y": 50, "width": 1500, "height": 1050, "line_width": 10},
     },
     "components": components,
     "nets": nets,
