@@ -12,7 +12,7 @@
 ### 原理图（→ 检查点 `schematic_built`）
 - [ ] 网络命名表、位号段已统一；位号无重复；跨页用网络标签或端口；短导线直接接电源符号/引脚时不重复标网名
 - [ ] A4 图框与标题栏完整；图纸模板已改专用位号 `SHEET` 并隐藏，不与真实器件 `U1` 等重名（驱动已内置）
-- [ ] 复杂页每个功能块有蓝色外框 + 紫色标题（IR `schematic.blocks`，`validate_ir` 检查宽高与标题），标题不压电源符号/位号；简单测试电路不强行分块（`blocks=[]`）；单页过密（> 50 个带位号器件或 > 3 块）已拆页或说明；无临时探测器件
+- [ ] 启用分块的页面每个功能块有蓝色外框 + 紫色标题（IR `schematic.blocks`，`validate_ir` 检查宽高与标题），框线完整包住块内全部符号、电源符号文字、位号/值，不切字不越出图框；最小测试电路（如 `minimal_blinky`）保持自然排布不分块（`blocks=[]`）；复杂页或功能分区明显的中等电路按功能分 2–4 块（如 `usb_c_3v3_breakout` 3 块：USB-C 输入与 CC / LDO 与滤波 / 指示灯·按键·排针）；单页过密（> 50 个带位号器件或 > 3 块）已拆页或说明；无临时探测器件
 - [ ] 电源树每路有来源、电压、电流估算、去耦电容
 - [ ] 适用时：USB-C 双 CC 5.1kΩ 下拉；锂电充电管理电路；I2C 上拉（整条总线一组）且地址无冲突
 - [ ] 未用引脚已处理（NC / 接固定电平），无未解释悬空输入；IR `schematic.no_connects` 已逐脚列明且与网络不冲突（`validate_ir` 检查）；驱动写后会核对库器件全部真实引脚均有去向（缺一个即报错，不导入 PCB）
@@ -22,12 +22,12 @@
 - [ ] 激活每个原理图页并等待画布一致后跑 `SCH_Drc.check(true,false,true)`；`fatalError/error` 计错，`warn` 单列
 - [ ] `wishboard lceda evidence`（或 `lceda.evidence`）自动写入 `erc.errors` / `erc.warnings` / 逐页统计
 - [ ] ERC 0 errors；warnings 逐条说明或修掉
-- [ ] 导出 `schematic.png` 并目视自检（复杂页块框/紫色标题、简单电路自然排布不加框、位号、网络标签不过量、连接、未用脚红 X、图框）
+- [ ] 导出 `schematic.png` 并目视自检（启用分块的页逐块确认外框/紫色标题/边界不切字，未分块的最小电路为自然排布不加框、位号、网络标签不过量、连接、未用脚红 X、图框）
 
 ### 布局（→ 检查点 `pcb_placed`）
 - [ ] 器件数、网络数与原理图一致（迁移后先核对再继续）
 - [ ] 板框不超尺寸上限；安装孔数量/孔径/位置正确，孔周围禁布
-- [ ] 连接器靠边、开口朝外；大件先摆定
+- [ ] 连接器靠边、**开口朝板外/板边**（不是朝板内）；旋转/导入后按封装几何回读焊盘与槽孔坐标并看 `pcb.png` 确认（如 `usb_c_3v3_breakout` 的 `J1` 需 `rotation=180` 才开口朝板上边/板外）；大件先摆定
 - [ ] 无线模组天线净空（探出板边或全层净空，不铺铜不走线）
 - [ ] 去耦电容靠近电源脚（先大后小）；**主要 IC 电源脚到同网络去耦电容目标 ≤ 2 mm，> 3 mm 已说明原因**（连接器/负载开关输入电容单独归类）；传感器远离热源；晶振靠芯片
 - [ ] 层叠/网络类已确定：至少明确普通信号、细间距局部扇出、电源主干、差分（如有）的线宽/间距/过孔规则，不只用单一全局线宽
@@ -38,8 +38,8 @@
 - [ ] 自动布线按 `autoroute-spec.md`：统一用 `wishboard lceda autoroute`（默认先建 `pre_autoroute` 检查点）；作业轮询/停滞/超时取消由驱动处理
 - [ ] 看 `artifacts/autoroute.json`：`status == pass`（作业 `completed`，DRC `passed` 且无 `incomplete`，飞线 `after.ratlines == 0`，PCB 网络数 > 0）；`partial/failed` 不得声称布通，按规范重试/回退/手工修
 - [ ] 线宽分级达标（核对 `tracks.min_width_mil / max_width_mil` 与 `widths_mil`）；电源主干加粗、细间距扇出只做短段；GND 覆铜 + 缝合过孔（GND 过孔通常占比最高）；净空区/连接器/安装孔禁布区不覆铜
-- [ ] 打开 `artifacts/pcb_autoroute.png` / `pcb.png` 目视检查：电源线宽、绕远、瓶颈、孤岛/天线 stub、净空、丝印（按键/接口/极性标识）；并放大确认走线没有穿过连接器本体/机械槽孔、开关/按键中心（DRC 可能不报），旋转 180° 器件位号未倒置、丝印文字不被走线穿过
-- [ ] 记录证据：`board.trace_widths_ok`、`board.connectors_on_edge`（如布局有调整）；`autoroute.*` 由驱动自动写入
+- [ ] 打开 `artifacts/pcb_autoroute.png` / `pcb.png` 目视检查：电源线宽、绕远、瓶颈、孤岛/天线 stub、净空、丝印（按键/接口/极性标识）；并放大确认走线没有穿过连接器本体/机械槽孔、开关/按键中心（DRC 可能不报），**连接器同网络的多焊盘/外壳脚全部连通（无飞线、无 `No Connection`）**，旋转 180° 器件（如 `D1`、`J1`）位号未倒置、丝印文字不被走线穿过、底层绕行不压位号
+- [ ] 记录证据：`board.trace_widths_ok`、`board.connectors_on_edge`（如布局有调整）；`autoroute.*` 由驱动自动写入（补充手工铜后需再跑 `wishboard lceda autoroute --mode keep` 刷新为 `pass`）
 
 ### DRC（→ 检查点 `drc_clean`）
 - [ ] 激活 PCB 等待就绪后跑 `PCB_Drc.checkDetailed({includeGroups:true})`：`state == passed`、`totalCount == 0`、`failedItems == 0`；抛 `INCOMPLETE_RESULT` 视为未通过并标 `incomplete=true`

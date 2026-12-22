@@ -116,7 +116,7 @@
       "edge": "front",
       "keepout_mm": 2.0,
       "size_mm": [9.0, 7.5],
-      "provenance": {"type": "self", "ref": "示范板 examples/usb_c_3v3_breakout：J1 贴板上边、CC 电阻紧邻；自动布线 VBUS 曾穿连接器本体/槽孔，人工底层绕行后 DRC 0 / autoroute pass"},
+      "provenance": {"type": "self", "ref": "示范板 examples/usb_c_3v3_breakout：J1 贴板上边、placement.rotation=180 使开口朝板上边/板外、R1/R2 紧邻焊盘行（y=-380mil）；首轮自动布线漏连 B4A9 VBUS 与右侧外壳 GND 簇判 partial，人工底层绕行/外壳周界接地后二次 keep autoroute pass（805ms、飞线 0、DRC 0）"},
       "verification": "L1"
     },
     {

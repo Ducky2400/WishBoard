@@ -30,7 +30,7 @@
 2. **安装孔**：`2x_m2.5`→2 个、`4x_m2.5`→4 个、`4x_m3`→4 个、`no_holes`→不布置。
    - M2.5 螺钉通孔常用钻孔 2.7–2.8mm，M3 约 3.2mm（以实际螺钉/铜柱规格为准）。
    - 孔中心距板边至少 `孔径/2 + 1mm`，避免破边；孔周围按螺帽/铜柱直径留禁布区，不放器件。
-3. **连接器贴边**：USB-C 等对外接口本体贴板边、开口朝外，方便插拔并与外壳开孔对齐；同侧连接器排开不打架。
+3. **连接器贴边且开口朝外**：USB-C 等对外接口本体贴板边、开口朝外，方便插拔并与外壳开孔对齐；同侧连接器排开不打架。**朝向要按封装几何核实**：4.1.128 实测 `TYPE-C-31-M-12`（`J1`）默认 `rotation=0` 时本体从焊盘行向板内延伸、开口朝板内；设 `placement.rotation=180` 后开口朝板上边/板外（轮廓略探出板边≈7mil）、焊盘行翻到板内 `y≈-262.4mil`。旋转后必须回读焊盘/槽孔坐标并看导出 `pcb.png` 确认，别只看封装原点或 DRV 文件。
 4. **天线净空**：带无线模组时，天线区优先探出板边；否则全层净空（不铺铜、不走线、不放器件），范围按模组硬件设计指南。净空区内禁止覆铜。
 5. **大件优先**：屏、蜂鸣器、电池座、大电容、按键先摆定位置，小器件后补。
 
@@ -66,8 +66,8 @@
 2. **自动布线按 `autoroute-spec.md` 执行**：官方极速引擎只当候选生成器；统一用 `wishboard lceda autoroute`（MCP：`lceda.autoroute`）调用，默认会先建 `pre_autoroute` 检查点，再启动 `ULTRA_FAST` 作业、轮询状态/停滞检测/超时取消、等 1.2s 后量测飞线/DRC/网络长度/过孔/线宽并分级 `pass / partial / failed`。不要再手写 `{optimization:2}` 之类零散参数直接调用；确需查签名用 `doc api`（`IPCB_AutoRoutingProps` / `EPCB_AutoRoutingOptimization` / `IPCB_AutoRouteEngineConfig`）。
 3. 关键参数（4.1.128 实测）：`existingPrimitiveMode`：`KEEP` 保留已有铜 / `REMOVE` 推倒重布；`engineConfig.layers` 只放启用信号层（`type==="SIGNAL" && layerStatus===1`）并按层分配 `V/H`；`engineConfig.classes` 给电源网络类设 `width/priority`，普通信号兜底 `width:10, priority:1`（单位 mil；默认 5V=24、3V3/GND=16、信号=10，可由 `--widths` 覆盖）；极速引擎忽略 `RoutingNets/cornerStyle/layers/ignoreNets` 等顶层字段；取消或超时会丢弃几何，不会留下半成品铜。
 4. **自动布线后必须审查**：`partial`/`failed` 不得声称已布通；先看 `artifacts/autoroute.json`（飞线是否清零、DRC `checkDetailed` 是否 `passed` 且无 `incomplete`、电源线宽是否达标），再把 `pcb_autoroute.png` / `pcb.png` 交给目视检查：电源线径、绕远、瓶颈、孤岛或细长「天线」走线、天线净空。不达标按 `autoroute-spec.md` 的重试/回退策略处理（最多 2 次自动重试，之后手工修或回滚检查点）。
-   - **实测限界（`examples/usb_c_3v3_breakout`）**：官方极速引擎不识别连接器本体/槽孔禁布，会把 24mil `VBUS_5V` 直线从 USB-C 焊盘穿过本体并擦到 `Slot Region`（`PCB_Drc.checkDetailed` 能抓到，判 `partial`）；必须人工改线（如绕到连接器外侧底层），再用 `wishboard lceda autoroute --mode keep` 保留手工铜重跑量测。
-   - **DRC 抓不到机械/观感问题**：自动布线的 16mil GND 斜线从 `SW1` 轻触开关本体中心穿过时，因开关体中心没有铜/禁布对象，DRC 仍为 0 错；只有放大看图才发现。收工前必须放大检查连接器槽孔、开关/按键/大件本体内部是否被顶层走线穿过，发现则人工绕行并重跑 `evidence` + `export`。
+   - **实测限界（`examples/usb_c_3v3_breakout`，`J1 rotation=180`）**：官方极速引擎不保证多焊盘连接器同网络全部连通——本次漏连左端 `J1-B4A9` VBUS 焊盘与右侧外壳 `J1-3/4` + `A1B12` GND 簇（飞线 2 条、DRC 4 个 `No Connection`，判 `partial`）；同时不识别连接器本体/`Slot Region`，底层补线若直穿连接器槽孔区会被 DRC 抓（间距≈1.18mil）。处理：顶层短桩 + 底层绕行补 VBUS（绕开 R1/R2 位号区），底层沿连接器上围周长连接右侧外壳地到左侧 `J1-1`（避开槽孔与 VBUS 交叉），再用 `wishboard lceda autoroute --mode keep` 保留手工铜重跑量测为 `pass`。
+   - **DRC 抓不到机械/观感问题**：自动布线的 16mil GND 斜线从 `SW1` 轻触开关本体中心穿过时，因开关体中心没有铜/禁布对象，DRC 仍为 0 错；只有放大看图才发现。收工前必须放大检查连接器槽孔、开关/按键/大件本体内部是否被顶层走线穿过，以及所有连接器同网络引脚是否真连上（看飞线/DRC + 图），发现则人工绕行并重跑 `evidence` + `export`。
 5. 过孔：尽量少；电源换层至少 2 个过孔；不在焊盘上直接打孔（盘中孔除非板厂工艺明确支持）。GND 过孔是 stitching 主力（参考官方 613 过孔中 GND 占 249 个，约 41%），覆铜后在地铜关键位置成组打孔，别只把过孔当换层工具。
 6. 覆铜：GND 整板覆铜并与 GND 焊盘可靠连接，双面覆铜用过孔缝合；天线净空区、连接器、安装孔、板边禁布区不覆铜。若需局部电源岛（如音频 PA、摄像头 DVDD），用单独网络/局部铜区并留出禁布，不与整板 GND 混铺。v0 最小闭环暂未加覆铜（GND 先走 16mil 线，实测 `minimal_blinky` 自动布线 pass）；加铺铜时用 `PCB_PrimitivePour.create(...)` 并重建铜区后再检查 DRC，不要省略重建。
 
@@ -94,7 +94,7 @@
 ## 6. 丝印与收尾
 
 - 位号不压焊盘、不糊成一片；极性标识（二极管、LED、电解电容、排针 1 脚）必须有。
-- **旋转器件位号方向**：4.1.128 实测 `rotation=180` 的 LED（如 `D1`）其 `Designator` 属性即使 `rotation` 改 0/180、回读正常，渲染仍倒置；当前示范做法是隐藏该属性，并用 `pcb_PrimitiveString.create(layer=3, ...)` 在下方画正立 `D1`（见 `examples/usb_c_3v3_breakout/postroute_polish.py`）。其他位号用 `pcb_PrimitiveAttribute.modify(id,{x,y,rotation:0})` 挪到轮廓外空白处，再用 `pcb_PrimitiveString.create` 加人机标识。
+- **旋转 180° 器件位号方向**：4.1.128 实测 `rotation=180` 的器件（如 `D1`、转正后的 `J1`）其 `Designator` 属性即使 `rotation` 改 0/180、回读正常，渲染仍倒置；当前示范做法是隐藏该属性，并用 `pcb_PrimitiveString.create(layer=3, ...)` 在合适位置画正立的 `D1` / `J1`（见 `examples/usb_c_3v3_breakout/postroute_polish.py`）。其他位号用 `pcb_PrimitiveAttribute.modify(id,{x,y,rotation:0})` 挪到轮廓外空白处，再用 `pcb_PrimitiveString.create` 加人机标识。
 - 丝印文字不要被长走线穿过（黄色字压在蓝/红线上会难读）：调整文字位置，或把该支路改到底层绕行；改完必须重新导出 `pcb.png` 放大复核。
 - **人机接口标识上丝印**：按键/复位/BOOT 等写明 `RESET`、`BOOT`、`PWRON`；接口标 `+`、`-`、`3V3`、`GND`、`SDA`、`SCL` 等；参考官方开发板 17 条 `STRING` 全用于这些标识与引脚名，不是只放参考位号。
 - 板面丝印写清：板名、版本号、日期；测试点/接口功能标注。
@@ -117,7 +117,7 @@
 ## 8. 完成判据
 
 - [ ] 板框不超尺寸上限，安装孔数量/孔径/位置正确（`board.outline_mm` / `board.mounting_holes`）
-- [ ] 连接器靠边且开口朝外（`board.connectors_on_edge`）
+- [ ] 连接器靠边且开口朝外（旋转/导入后已回读焊盘坐标并看 `pcb.png` 核实；USB-C 开口朝板外/板边，不朝板内）
 - [ ] 无线模组天线净空达标（`board.antenna_keepout`）
 - [ ] 去耦就近、线宽分级达标（`board.decoupling_near_pins` / `board.trace_widths_ok`）；主要 IC 电源脚去耦目标 ≤ 2 mm，> 3 mm 已解释
 - [ ] 层叠与网络类已明确（双面板至少双面 GND 覆铜 + stitching；细间距/电源/差分按类设规则）；铺铜避开机壳/天线/安装孔禁布区

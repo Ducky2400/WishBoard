@@ -127,10 +127,10 @@ const handle = await eda.pcb_Document.startAutoRouting(props); // → { jobId }
 
 - 清空布线后飞线 5 条 → `ULTRA_FAST` 作业 ~0.8s 完成（进度 2%→100%）→ 飞线回到 0；日志「已写回：过孔 8、导线 26」；实测过孔 8、导线 26、线宽 10–16 mil；PCB DRC `checkDetailed`：`state=passed, totalCount=0`；网络总长度下降（$1N4 1563→1242 mil，GND 1536→1459 mil）。这一结果仅作**样例**，不代表其他板子也这么快/这么稳；每次仍按本规范实测分级。
 - 新建空骨架板直接跑自动布线：作业 `failed`（`AUTO_ROUTE_FAILED`：未读到板框），驱动正确判为 `failed`，并保留检查点与截图供排查。
-- **第二块验证板 `examples/usb_c_3v3_breakout`（13 器件 / 7 网络 / 1500×1000mil，USB-C + LDO + LED/按键/3P 排针）**：
-  - 第 1 次 `ULTRA_FAST`（`mode=keep`）1627ms 完成、飞线 29→0，但 **`partial`：DRC 1 error**——`VBUS_5V` 24mil 顶层竖线从 USB-C 焊盘 `B4A9` 直下穿过连接器本体并擦到机械槽孔 `Slot Region`（clearance≈1.18mil）。说明自动布线器不识别连接器本体/槽孔禁布；
-  - 人工把 VBUS 改到底层绕过连接器，并把另一条从 `SW1` 开关中心穿过的 GND 顶层斜线改到底层绕开关外侧；再跑 `mode=keep` 保留手工铜 → **`pass`**：804ms、飞线 0、7/7 网络有长度、过孔 7、导线 128、总长 6853.6mil、线宽 10–24mil、DRC `passed` 0 错；
-  - **注意**：穿过 `SW1` 开关中心的 GND 斜线当时 DRC 为 0 错（开关中心无铜/禁布对象），靠放大看 `pcb.png` 才发现并人工绕行。因此视觉自检必须专门看连接器槽孔、开关/按键本体、旋转器件位号方向，数值 pass 不等于可以免看。详细复现与数据见 `examples/usb_c_3v3_breakout/README.md`。
+- **第二块验证板 `examples/usb_c_3v3_breakout`（13 器件 / 7 网络 / 1500×1000mil，USB-C + LDO + LED/按键/3P 排针，`J1 rotation=180` 开口朝板上边/板外）**：
+  - 第 1 次 `ULTRA_FAST`（`mode=keep`）1625ms 完成、飞线 29→2（`GND`/`VBUS_5V` 各 1）、tracks 119、过孔 5、总长 5409.78mil → **`partial`：DRC 4 个 `No Connection`**（2 对飞线端点）——`J1` 左端 VBUS 焊盘 `B4A9` 孤立，右侧外壳 `J1-3/4` + `A1B12` GND 簇未并入主 GND。说明自动布线器不保证多焊盘连接器同网络全部连通；
+  - 人工用顶层短桩 + 底层绕行补齐 `B4A9` VBUS（绕开 R1/R2 位号区），用底层沿连接器上围周长连接右侧外壳 GND 簇到左侧 `J1-1`（避开 `Slot Region` 与 VBUS 交叉），并删除从 `SW1` 开关中心穿过的 GND 顶层斜线/残段改底层绕到既有 GND 过孔；再跑 `mode=keep` 保留手工铜 → **`pass`**：805ms、飞线 0、7/7 网络有长度、过孔 7、导线 130、总长 7332.59mil、线宽 10–24mil、DRC `passed` 0 错；
+  - **注意**：① 自动布线器不识别连接器本体/槽孔禁布，底层补线若直穿槽孔区会被 DRC 抓（clearance≈1.18mil），需绕行；② 穿过 `SW1` 开关中心的 GND 斜线当时 DRC 为 0 错（开关中心无铜/禁布对象），靠放大看 `pcb.png` 才发现并人工绕行；③ `rotation=180` 的 `D1` 与转正后的 `J1`，`Designator` 属性改 `rotation` 仍倒置，需隐藏属性并用正立丝印字符串。因此视觉自检必须专门看连接器槽孔、开关/按键本体、旋转器件位号方向与连接器同网络引脚是否全连，数值 pass 不等于可以免看。详细复现与数据见 `examples/usb_c_3v3_breakout/README.md`。
 
 ## 7. 与其他规范的关系
 

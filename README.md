@@ -17,7 +17,7 @@ WishBoard 是挂在主流 Agent 平台上的扩展套件，不是又一个画图
 | 模块 | 状态 |
 |---|---|
 | `wishboard` 包：`lceda` 驱动（doctor / mode / open / invoke / session / doc / format validate） | ✅ 已实现（按官方 CLI 文档封装，子进程管道读取 JSON 信封） |
-| 结构化写入与最小电路闭环（`wishboard/circuit.py` + `driver.build_minimal`）：IR → 原理图 Source 写入（复杂页可选功能块框/标题、显式 NC 支持；简单测试电路不分块）→ ERC/网表对账 → PCB 导入/板框/布局 → 自动布线 | ✅ 已实现（4.1.128 实测 `minimal_blinky` 4 器件/3 网络 + 外部 IR 示范板 `usb_c_3v3_breakout` 13 器件/7 网络：ERC 0/0、网表 0 不符、自动布线 pass；参考工程校准见 `docs/reference-candis-s31.md`） |
+| 结构化写入与最小电路闭环（`wishboard/circuit.py` + `driver.build_minimal`）：IR → 原理图 Source 写入（复杂页/功能分区可选块框与标题、显式 NC 支持；4 器件 `minimal_blinky` 不分块、13 器件示范板按功能分 3 块）→ ERC/网表对账 → PCB 导入/板框/布局 → 自动布线 | ✅ 已实现（4.1.128 实测 `minimal_blinky` 4 器件/3 网络 + 外部 IR 示范板 `usb_c_3v3_breakout` 13 器件/7 网络：ERC 0/0、网表 0 不符、自动布线 pass；参考工程校准见 `docs/reference-candis-s31.md`） |
 | 托管编排驱动（`wishboard/driver.py`）：工作区骨架 `.eprj3` 建工程、文档树与就绪等待、画布激活、ERC/DRC/网表自动取证、制造文件与渲染图导出、自动布线量化分级 | ✅ 已实现（4.1.128 实测校准；CLI `wishboard lceda init/build/tree/evidence/export/autoroute/close`） |
 | 托管运行状态与事件时间线（`runs/<id>/events.jsonl`） | ✅ 已实现 |
 | 检查点快照 / 回滚 / 校验（`checkpoint`；回滚前自动关闭本次运行的 EDA 会话，避免编辑器反向覆盖） | ✅ 已实现 |
@@ -80,7 +80,7 @@ wishboard qa export
 
 ### 可复现示范：`usb_c_3v3_breakout`
 
-第二块端到端验证板已沉淀在 [`examples/usb_c_3v3_breakout/`](examples/usb_c_3v3_breakout/README.md)：USB-C 16P 5V → 双 CC 5.1k → XC6206 3.3V → 10uF/100nF 滤波 → LED + 上拉按键 + 3V3/GND/BTN 排针（13 器件 / 7 网络，1500×1000mil）。目录含 `board_ir.json`、`gen_board_ir.py`、`postroute_polish.py` 与实测记录：ERC 0/0、网表 7↔7 0 不符；首次自动布线因 VBUS 穿过 USB-C 本体/槽孔被 DRC 判 `partial`，人工改底层绕行后重跑 `pass`（804ms、飞线 0、DRC 0）；同时记录了“DRC 抓不到开关中心走线”“旋转 LED 位号倒置”等 4.1.128 实测限界与处理方式。
+第二块端到端验证板已沉淀在 [`examples/usb_c_3v3_breakout/`](examples/usb_c_3v3_breakout/README.md)：USB-C 16P 5V → 双 CC 5.1k → XC6206 3.3V → 10uF/100nF 滤波 → LED + 上拉按键 + 3V3/GND/BTN 排针（13 器件 / 7 网络，1500×1000mil）。原理图按功能分 3 块（输入与 CC / LDO 与滤波 / 指示·按键·排针）；PCB 上 USB-C 座旋转 180° 使开口朝板上边/板外。目录含 `board_ir.json`、`gen_board_ir.py`、`postroute_polish.py` 与实测记录：ERC 0/0、网表 7↔7 0 不符；首次自动布线漏连 USB-C 个别同网络焊盘并判 `partial`，人工补底层绕行/外壳地环/开关 GND 绕行后重跑 `pass`（805ms、飞线 0、DRC 0）；同时记录了“DRC 抓不到开关中心走线”“旋转 180° 器件的 J1/D1 位号倒置”等 4.1.128 实测限界与处理方式。
 
 ### 作为 MCP 侧车接入宿主
 
