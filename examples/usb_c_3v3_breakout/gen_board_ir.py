@@ -25,37 +25,37 @@ comp_specs = [
     dict(key="C1", supplier="C15850", lib="CL21A106KAYNNNE_C15850",
          role="VBUS 输入滤波 10uF 0805",
          sch=dict(x=465, y=560, rotation=270),
-         pcb=dict(x=580, y=-490, rotation=270)),
+         pcb=dict(x=515, y=-490, rotation=270)),
     dict(key="C2", supplier="C86004", lib="GRM188R11C104KA01D",
          role="VBUS 输入高频滤波 100nF 0603",
          sch=dict(x=525, y=560, rotation=270),
-         pcb=dict(x=670, y=-490, rotation=270)),
+         pcb=dict(x=605, y=-490, rotation=270)),
     dict(key="U1", supplier="C5446", lib="XC6206P332MR-G_C5446",
          role="3.3V LDO 200mA（SOT-23-3）",
          sch=dict(x=645, y=560, rotation=0),
          attr_positions={"Name": {"x": 645, "y": 508}},
-         pcb=dict(x=700, y=-400, rotation=0)),
+         pcb=dict(x=710, y=-400, rotation=0)),
     dict(key="C3", supplier="C15850", lib="CL21A106KAYNNNE_C15850",
          role="3.3V 输出滤波 10uF 0805",
          sch=dict(x=745, y=560, rotation=270),
-         pcb=dict(x=850, y=-490, rotation=270)),
+         pcb=dict(x=920, y=-490, rotation=270)),
     dict(key="C4", supplier="C86004", lib="GRM188R11C104KA01D",
          role="3.3V 输出高频滤波 100nF 0603",
          sch=dict(x=805, y=560, rotation=270),
-         pcb=dict(x=940, y=-490, rotation=270)),
+         pcb=dict(x=830, y=-490, rotation=270)),
     dict(key="R3", supplier="C21190", lib="0603WAF1001T5E",
          role="LED 限流 1k 0603",
          sch=dict(x=980, y=660, rotation=0),
-         pcb=dict(x=1000, y=-300, rotation=0)),
+         pcb=dict(x=990, y=-300, rotation=0)),
     dict(key="D1", supplier="C2286", lib="KT-0603R",
          role="红色 LED 0603（A→K）",
          sch=dict(x=1050, y=660, rotation=180),
          attr_positions={"Designator": {"x": 1050, "y": 685}, "Name": {"x": 1050, "y": 615}},
-         pcb=dict(x=1115, y=-300, rotation=180)),
+         pcb=dict(x=1135, y=-300, rotation=180)),
     dict(key="R4", supplier="C25804", lib="0603WAF1002T5E",
          role="按键上拉 10k 0603",
          sch=dict(x=950, y=520, rotation=270),
-         pcb=dict(x=930, y=-625, rotation=270)),
+         pcb=dict(x=1040, y=-635, rotation=0)),
     dict(key="SW1", supplier="C10850", lib="6x6x7塑料头轻触开关",
          role="6x6 轻触按键（1/4 对角使用）",
          sch=dict(x=940, y=450, rotation=270),
@@ -95,6 +95,9 @@ for c in comp_specs:
 # J2 rot0 anchor (1070,470): pin1 (1050,480), pin2 (1050,470), pin3 (1050,460)
 # PCB: J1 anchor (280,-165) rotation=180 => 开口朝板上边/板外，焊盘行朝板内 y=-262.4，
 #      外壳槽孔 y=-67.6/-232.2，R1/R2 紧邻焊盘行放在 y=-380。
+#      左→右信号流：C1(10uF,x515) → C2(100nF,x605) → U1(x710) → C4(100nF,x830) → C3(10uF,x920)，
+#      相邻外廓留 17–27mil 间隙；R3(x990)+D1(x1135) 间距 32mil；R4 横放在 SW1 上方 (1040,-635)
+#      与 SW1 外廓留约 21mil（旧布局 C2/U1 重叠、R4/SW1 仅 2.4mil）。
 #      封装外廓（本体）在 rot180 后 world y 范围约 -253.8..+35.55mil（前端探出 0 边约 35.55mil）；
 #      板框上边向上扩到 y=+50（1500×1050mil），把 USB-C 本体完整包在板框内，前端距板边约 14.45mil，避免“出板”。
 

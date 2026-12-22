@@ -6,10 +6,11 @@ live-session script rather than generic auto-layout: it records the real
 manual fixes discovered while validating this board.
 
   1. VBUS_5V: connect the isolated B4A9 USB-C VBUS pad via a short top stub
-     + bottom-layer detour to a via on the autorouted VBUS trunk.
+     + bottom-layer detour to a via on the C1 top-pad VBUS branch (new layout).
   2. GND: connect the right-side USB-C shield pins (pin3/pin4 + A1B12 GND) to
-     the GND trunk through a bottom-layer detour and via; reroute SW1-4's GND
-     branch off the top-layer diagonal that crossed the switch body.
+     the left shell pin1 via a bottom-layer perimeter detour; remove the
+     autorouted top-layer GND trunk that crossed SW1's body and instead connect
+     the right cluster (C3/C4 GND -> via, SW1-4, J2-2/D1 GND) on the bottom layer.
   3. Move designators off pads/outlines (upright), hide D1's upside-down
      attribute on the rot-180 LED and draw an upright "D1" silkscreen string.
   4. Add human-facing silkscreen labels (header pins, LED polarity, key, title).
@@ -83,26 +84,31 @@ try {
     return l && l.getState_PrimitiveId ? l.getState_PrimitiveId() : !!l;
   };
 
-  // 1) VBUS_5V: isolated B4A9 USB-C pad (185.5,-262.4) -> via -> bottom -> via on trunk.
+  // 1) VBUS_5V: isolated B4A9 USB-C pad (185.5,-262.4) -> via -> bottom -> via near C1 top pad.
   out.steps.push({vbusVia1: await ensureVia('VBUS_5V', 185.5, -300.0, 12, 24)});
-  out.steps.push({vbusVia2: await ensureVia('VBUS_5V', 520.0, -419.88, 12, 24)});
+  out.steps.push({vbusVia2: await ensureVia('VBUS_5V', 555.0, -450.6, 12, 24)});
   const vbusSegs = [
     [1, 185.5, -262.4, 185.5, -300.0, 24],
-    [2, 185.5, -300.0, 185.5, -520.0, 24],
-    [2, 185.5, -520.0, 520.0, -520.0, 24],
-    [2, 520.0, -520.0, 520.0, -419.88, 24],
+    [2, 185.5, -300.0, 185.5, -470.0, 24],
+    [2, 185.5, -470.0, 555.0, -470.0, 24],
+    [2, 555.0, -470.0, 555.0, -450.6, 24],
+    [1, 515.0, -450.6, 555.0, -450.6, 24],
   ];
   for (const s of vbusSegs) out.steps.push({vbusSeg: await ensureSeg('VBUS_5V', s[0], s[1], s[2], s[3], s[4], s[5])});
 
-  // 2) GND: remove top-layer diagonal through SW1 body + dangling stub/spur.
+  // 2) GND: remove the autorouted top-layer GND trunk that crossed SW1's body.
   const delGnd = [];
   for (const l of await eda.pcb_PrimitiveLine.getAll()) {
     if (get(l, 'Net') !== 'GND' || get(l, 'Layer') !== 1) continue;
     const x1 = get(l,'StartX'), y1 = get(l,'StartY'), x2 = get(l,'EndX'), y2 = get(l,'EndY');
     const pairs = [
-      [1187.5,-888.4, 963.1,-664.0],
-      [963.1,-664.0, 963.1,-573.4],
-      [963.1,-573.4, 937.5,-547.8],
+      [1188.0, -888.6, 1187.5, -888.4],
+      [1163.9, -299.8, 1138.3, -325.4],
+      [1138.3, -325.4, 1138.3, -835.2],
+      [1138.3, -835.2, 1136.3, -837.2],
+      [1187.5, -888.4, 1136.3, -837.2],
+      [1136.3, -837.2, 919.8, -620.7],
+      [919.8, -620.7, 919.8, -530.1],
     ];
     for (const p of pairs) {
       if ((near(x1,p[0]) && near(y1,p[1]) && near(x2,p[2]) && near(y2,p[3])) ||
@@ -114,11 +120,38 @@ try {
   }
   if (delGnd.length) out.steps.push({deletedGnd: await eda.pcb_PrimitiveLine.delete(delGnd), count: delGnd.length});
 
-  // SW1-4 GND bottom-layer detour to existing GND via at (862.7,-573.4).
+  // Remove earlier bottom-layer approach that crossed the J2-3 BTN trace, if present.
+  const delGnd2 = [];
+  for (const l of await eda.pcb_PrimitiveLine.getAll()) {
+    if (get(l, 'Net') !== 'GND' || get(l, 'Layer') !== 2) continue;
+    const x1 = get(l,'StartX'), y1 = get(l,'StartY'), x2 = get(l,'EndX'), y2 = get(l,'EndY');
+    const oldBottom = [
+      [1460.0, -955.0, 1460.0, -160.0],
+      [1460.0, -160.0, 1290.0, -160.0],
+      [1290.0, -160.0, 1290.0, -100.0],
+    ];
+    for (const p of oldBottom) {
+      if ((near(x1,p[0]) && near(y1,p[1]) && near(x2,p[2]) && near(y2,p[3])) ||
+          (near(x2,p[0]) && near(y2,p[1]) && near(x1,p[2]) && near(y1,p[3]))) {
+        delGnd2.push(get(l, 'PrimitiveId'));
+        break;
+      }
+    }
+  }
+  if (delGnd2.length) out.steps.push({deletedGndBottom: await eda.pcb_PrimitiveLine.delete(delGnd2), count: delGnd2.length});
+
+  // Bottom-layer GND trunk: via on the C3-C4 GND top trace (870,-530) ->
+  // bottom perimeter -> SW1-4 branch -> J2-2 (THT, approached from the north side
+  // so it does not cross the J2-3 BTN diagonal on the bottom layer).
+  out.steps.push({gndVia: await ensureVia('GND', 870.0, -530.0, 12, 24)});
   const gndSegs = [
-    [1188.0, -888.6, 1188.0, -945.0, 16],
-    [1188.0, -945.0, 862.7, -945.0, 16],
-    [862.7, -945.0, 862.7, -573.4, 16],
+    [870.0, -530.0, 870.0, -955.0, 16],
+    [870.0, -955.0, 1188.0, -955.0, 16],
+    [1188.0, -955.0, 1460.0, -955.0, 16],
+    [1460.0, -955.0, 1460.0, -30.0, 16],
+    [1460.0, -30.0, 1290.0, -30.0, 16],
+    [1290.0, -30.0, 1290.0, -100.0, 16],
+    [1188.0, -888.6, 1188.0, -955.0, 16],
   ];
   for (const s of gndSegs) out.steps.push({gndSeg: await ensureSeg('GND', 2, s[0], s[1], s[2], s[3], s[4])});
 
@@ -135,10 +168,10 @@ try {
 
   // 3) Designator silkscreen: final off-pad coordinates.
   const refPlacement = {
-    J1:[55,-165], R1:[231,-465], R2:[349,-465],
-    C1:[580,-620], C2:[670,-620], U1:[700,-335],
-    C3:[850,-620], C4:[995,-490], R3:[1000,-255],
-    D1:[1115,-365], R4:[980,-625], SW1:[1235,-800], J2:[1290,-45],
+    J1:[55,-165], R1:[231,-495], R2:[349,-495],
+    C1:[515,-620], C2:[605,-620], U1:[710,-330],
+    C3:[920,-620], C4:[830,-620], R3:[990,-255],
+    D1:[1135,-368], R4:[1040,-580], SW1:[1235,-800], J2:[1290,-45],
   };
   const compsRaw = await eda.pcb_PrimitiveComponent.get(await eda.pcb_PrimitiveComponent.getAllPrimitiveId());
   const comps = Array.isArray(compsRaw) ? compsRaw : [compsRaw];
@@ -164,10 +197,10 @@ try {
     ['3V3', 1190, -180, 34, 5],
     ['GND', 1312, -180, 34, 5],
     ['BTN', 1425, -180, 34, 5],
-    ['LED', 1115, -245, 34, 5],
-    ['+',   1060, -250, 38, 6],
+    ['LED', 1135, -245, 34, 5],
+    ['+',   1080, -250, 38, 6],
     ['KEY', 800,  -805, 34, 5],
-    ['D1',  1115, -368, 45, 6],
+    ['D1',  1135, -368, 45, 6],
     ['J1',  55,   -165, 45, 6],
     ['WishBoard v1.0', 250, -900, 58, 7],
     ['USB-C 5V -> 3V3', 250, -955, 34, 5],
