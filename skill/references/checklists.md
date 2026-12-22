@@ -10,32 +10,34 @@
 - [ ] 已定级 A / B / C（`drive.set_grade` / `wishboard grade`），定为 A 才对外说「可下单」
 
 ### 原理图（→ 检查点 `schematic_built`）
-- [ ] 网络命名表、位号段已统一；位号无重复；跨页用网络标签或端口
+- [ ] 网络命名表、位号段已统一；位号无重复；跨页用网络标签或端口；短导线直接接电源符号/引脚时不重复标网名
+- [ ] 每个功能块有蓝色外框 + 紫色标题（IR `schematic.blocks`，`validate_ir` 检查宽高与标题）；标题不压电源符号/位号；单页过密（> 50 个带位号器件或 > 3 块）已拆页或说明
 - [ ] 电源树每路有来源、电压、电流估算、去耦电容
 - [ ] 适用时：USB-C 双 CC 5.1kΩ 下拉；锂电充电管理电路；I2C 上拉（整条总线一组）且地址无冲突
-- [ ] 未用引脚已处理（NC / 接固定电平），无未解释悬空输入
+- [ ] 未用引脚已处理（NC / 接固定电平），无未解释悬空输入；IR `schematic.no_connects` 已逐脚列明且与网络不冲突（`validate_ir` 检查）；驱动写后会核对库器件全部真实引脚均有去向（缺一个即报错，不导入 PCB）
 - [ ] 关键计算写进注释（LDO 功耗、LED 限流、充电电流设定电阻）
 
 ### ERC（→ 检查点 `erc_clean`）
 - [ ] 激活每个原理图页并等待画布一致后跑 `SCH_Drc.check(true,false,true)`；`fatalError/error` 计错，`warn` 单列
 - [ ] `wishboard lceda evidence`（或 `lceda.evidence`）自动写入 `erc.errors` / `erc.warnings` / 逐页统计
 - [ ] ERC 0 errors；warnings 逐条说明或修掉
-- [ ] 导出 `schematic.png` 并目视自检（分区、位号、网络标签、连接、图框）
+- [ ] 导出 `schematic.png` 并目视自检（块框/紫色标题、分区、位号、网络标签不过量、连接、未用脚红 X、图框）
 
 ### 布局（→ 检查点 `pcb_placed`）
 - [ ] 器件数、网络数与原理图一致（迁移后先核对再继续）
 - [ ] 板框不超尺寸上限；安装孔数量/孔径/位置正确，孔周围禁布
 - [ ] 连接器靠边、开口朝外；大件先摆定
 - [ ] 无线模组天线净空（探出板边或全层净空，不铺铜不走线）
-- [ ] 去耦电容靠近电源脚（先大后小）；传感器远离热源；晶振靠芯片
+- [ ] 去耦电容靠近电源脚（先大后小）；**主要 IC 电源脚到同网络去耦电容目标 ≤ 2 mm，> 3 mm 已说明原因**（连接器/负载开关输入电容单独归类）；传感器远离热源；晶振靠芯片
+- [ ] 层叠/网络类已确定：至少明确普通信号、细间距局部扇出、电源主干、差分（如有）的线宽/间距/过孔规则，不只用单一全局线宽
 - [ ] 记录证据：`board.outline_mm`、`board.mounting_holes`、`board.connectors_on_edge`、`board.antenna_keepout`、`board.decoupling_near_pins`
 
 ### 布线（→ 检查点 `routed`）
 - [ ] 先关键后一般：电源主干、时钟/USB 差分先布或约束，再自动布线
 - [ ] 自动布线按 `autoroute-spec.md`：统一用 `wishboard lceda autoroute`（默认先建 `pre_autoroute` 检查点）；作业轮询/停滞/超时取消由驱动处理
 - [ ] 看 `artifacts/autoroute.json`：`status == pass`（作业 `completed`，DRC `passed` 且无 `incomplete`，飞线 `after.ratlines == 0`，PCB 网络数 > 0）；`partial/failed` 不得声称布通，按规范重试/回退/手工修
-- [ ] 线宽分级达标（核对 `tracks.min_width_mil / max_width_mil` 与 `widths_mil`）；GND 覆铜 + 缝合过孔；净空区不覆铜
-- [ ] 打开 `artifacts/pcb_autoroute.png` / `pcb.png` 目视检查：电源线宽、绕远、瓶颈、孤岛/天线 stub、净空、丝印
+- [ ] 线宽分级达标（核对 `tracks.min_width_mil / max_width_mil` 与 `widths_mil`）；电源主干加粗、细间距扇出只做短段；GND 覆铜 + 缝合过孔（GND 过孔通常占比最高）；净空区/连接器/安装孔禁布区不覆铜
+- [ ] 打开 `artifacts/pcb_autoroute.png` / `pcb.png` 目视检查：电源线宽、绕远、瓶颈、孤岛/天线 stub、净空、丝印（按键/接口/极性标识）
 - [ ] 记录证据：`board.trace_widths_ok`、`board.connectors_on_edge`（如布局有调整）；`autoroute.*` 由驱动自动写入
 
 ### DRC（→ 检查点 `drc_clean`）
@@ -116,8 +118,9 @@ MCP 侧车：`lceda.init` / `lceda.tree` / `lceda.evidence` / `lceda.export` / `
 | 规范位置 | 内容 | 对应自动检查 |
 |---|---|---|
 | `skill/SKILL.md` | 施工纪律（查文档、写后等屏障、分批、读回 value、失败回退、看效果再收工、自动布线按规范） | 看门狗 + Q1/Q4；纪律靠模型遵守 |
-| `references/schematic-playbook.md` | 原理图版面、逐块画法、ERC 修复、PNG 自检 | D1 + D3(`erc`) + 目视记录 |
-| `references/pcb-playbook.md` | 结构先行、布局、线宽分级、DRC、导出与渲染图自检 | D2 + D3(`drc`/`netlist`) + D4(`bom`) + 目视记录 |
+| `references/schematic-playbook.md` | 原理图版面、功能块框/紫色标题、显式 NC、逐块画法、ERC 修复、PNG 自检 | `circuit.validate_ir`（`blocks`/`no_connects` 结构）+ D1 + D3(`erc`) + 目视记录 |
+| `references/pcb-playbook.md` | 结构先行、布局、去耦距离目标、网络类线宽、地缝合、DRC、导出与渲染图自检 | D2 + D3(`drc`/`netlist`) + D4(`bom`) + 目视记录 |
+| `docs/reference-candis-s31.md` | 立创·Candis-ESP32S31 官方开发板参考校准（9 页原理图/6 层 PCB 实测指标与局限） | 经验阈值被 `schematic-playbook` / `pcb-playbook` / 本清单引用；不直接作为自动规则 |
 | `references/autoroute-spec.md` | 自动布线参数/轮询取消、衡量口径、分级与回退、视觉自检清单 | `autoroute.*` 实测摘要 + `artifacts/autoroute.json`；不替代 D3 |
 | `references/checklists.md` | 阶段验收与证据记录 | D1–D5 全量 + 自动取证入口 |
 | `kb/rules.json` | 规则编号、check_type、阈值说明 | `qa.py` 按编号实现 |

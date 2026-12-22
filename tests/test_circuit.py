@@ -33,11 +33,15 @@ def test_minimal_blinky_ir_is_valid_and_complete():
     assert {f["net"] for f in flags} == {"VCC", "GND"}
     assert sum(1 for f in flags if f["net"] == "VCC") == 3
     assert sum(1 for f in flags if f["net"] == "GND") == 3
-    # 必须配置图纸模板与标题栏，并带功能块注释
+    # 必须配置图纸模板与标题栏，并按参考人画图规范放功能块外框/标题与注释
     sheet = ir["schematic"]["sheet"]
     assert sheet["drawing_symbol"] == "Drawing-Symbol_A4"
     assert sheet["show_title_block"] is True
     assert sheet["title_block"]["Size"]["value"] == "A4"
+    blocks = ir["schematic"]["blocks"]
+    assert [b["title"] for b in blocks] == ["5V 电源输入", "VCC 去耦", "LED 指示灯（1kΩ 限流）"]
+    assert all(b["width"] > 0 and b["height"] > 0 for b in blocks)
+    assert ir["schematic"]["no_connects"] == []
     assert len(ir["schematic"]["texts"]) >= 1
     # 器件名与立创料号对应
     assert {c["supplier_part"] for c in ir["components"]} == {"C124375", "C14663", "C21190", "C2286"}
@@ -85,3 +89,38 @@ def test_validate_ir_rejects_bad_net_and_outline():
     assert "宽高必须大于 0" in joined
     assert validate_ir([]) == ["IR 必须是 JSON 对象"]
     assert validate_ir({"version": 1})[0].startswith("components")
+
+
+def test_validate_ir_blocks_and_no_connects():
+    ir = minimal_blinky_ir()
+    # 合法 NC：J1-9 只是结构校验（实际引脚是否存在由驱动写入时回读库器件再拦截）
+    ir["schematic"]["no_connects"] = ["J1-9"]
+    assert validate_ir(ir) == []
+
+    bad = copy.deepcopy(minimal_blinky_ir())
+    bad["schematic"]["blocks"].append({"x": 0, "y": 0, "width": 0, "height": 10, "title": ""})
+    bad["schematic"]["blocks"].append({"x": 0, "y": 0, "width": 10, "height": 10, "title_size": 999})
+    bad["schematic"]["no_connects"] = ["J1-1", "bad", "X99-1", "J1-9", "J1-9"]
+    errs = validate_ir(bad)
+    joined = "；".join(errs)
+    assert "宽高必须大于 0" in joined
+    assert "title 必须是非空字符串" in joined
+    assert "title_size 必须在 10–60 之间" in joined
+    assert "已接入网络" in joined
+    assert "写法非法" in joined
+    assert "不存在的器件" in joined
+    assert "no_connects 重复" in joined
+
+    dup = copy.deepcopy(minimal_blinky_ir())
+    dup["nets"]["LED_A"].append("J1-1")
+    assert "同时出现在网络" in "；".join(validate_ir(dup))
+
+
+def test_driver_schematic_writer_supports_blocks_and_nc():
+    from wishboard import driver
+
+    js = driver._JS_BUILD_SCHEMATIC
+    assert "sch_SourcePrimitiveRectangle.add" in js
+    assert "sch_PrimitiveText.create" in js
+    assert "sch_SourcePin.setNoConnect" in js
+    assert "noConnects" in js and "blockTitles" in js

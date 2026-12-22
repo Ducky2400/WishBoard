@@ -17,7 +17,7 @@ WishBoard 是挂在主流 Agent 平台上的扩展套件，不是又一个画图
 | 模块 | 状态 |
 |---|---|
 | `wishboard` 包：`lceda` 驱动（doctor / mode / open / invoke / session / doc / format validate） | ✅ 已实现（按官方 CLI 文档封装，子进程管道读取 JSON 信封） |
-| 结构化写入与最小电路闭环（`wishboard/circuit.py` + `driver.build_minimal`）：IR → 原理图 Source 写入 → ERC/网表对账 → PCB 导入/板框/布局 → 自动布线 | ✅ 已实现（4.1.128 实测 `minimal_blinky`：4 器件/3 网络，ERC 0 错、网表 3↔3 一致、自动布线 pass、D3 pass） |
+| 结构化写入与最小电路闭环（`wishboard/circuit.py` + `driver.build_minimal`）：IR → 原理图 Source 写入（功能块框/标题、显式 NC 支持）→ ERC/网表对账 → PCB 导入/板框/布局 → 自动布线 | ✅ 已实现（4.1.128 实测 `minimal_blinky`：4 器件/3 网络，ERC 0 错、网表 3↔3 一致、自动布线 pass、D3 pass；参考工程校准见 `docs/reference-candis-s31.md`） |
 | 托管编排驱动（`wishboard/driver.py`）：工作区骨架 `.eprj3` 建工程、文档树与就绪等待、画布激活、ERC/DRC/网表自动取证、制造文件与渲染图导出、自动布线量化分级 | ✅ 已实现（4.1.128 实测校准；CLI `wishboard lceda init/build/tree/evidence/export/autoroute/close`） |
 | 托管运行状态与事件时间线（`runs/<id>/events.jsonl`） | ✅ 已实现 |
 | 检查点快照 / 回滚 / 校验（`checkpoint`；回滚前自动关闭本次运行的 EDA 会话，避免编辑器反向覆盖） | ✅ 已实现 |
@@ -90,7 +90,7 @@ wishboard qa export
 | `drive.checkpoint` / `drive.rollback` | 里程碑快照 / 回滚（回滚前自动关闭本次运行的 EDA 会话） |
 | `drive.pause` / `drive.set_grade` | 暂停或继续 / 设置可行性定级 A·B·C |
 | `lceda.init` / `lceda.tree` | 工作区骨架建工程并打开 headless 会话 / 读取板子·原理图·图页·PCB 文档树 |
-| `lceda.build` | 在空骨架工程上按结构化 IR 自动写入最小电路（`minimal_blinky`）：A4 图纸/标题栏、原理图器件与分区短导线/就近电源符号/图面注释 → 写后 ERC + 网表对账 → 导入 PCB、建板框并布局；同时落盘 `artifacts/circuit_ir.json` 与 `build.json` |
+| `lceda.build` | 在空骨架工程上按结构化 IR 自动写入最小电路（`minimal_blinky`）：A4 图纸/标题栏、原理图器件与分区短导线/就近电源符号、功能块外框与紫色标题、未用引脚显式 NC → 写后 ERC + 网表对账 → 导入 PCB、建板框并布局；同时落盘 `artifacts/circuit_ir.json` 与 `build.json` |
 | `lceda.evidence` | 自动采集 ERC + PCB DRC + Protel2 网表比对并写入 D3 证据 |
 | `lceda.export` | 导出 Gerber/BOM/坐标/网表/PDF/可选 STEP 与 `pcb.png` / `schematic.png`（同步 `screenshots/`），解析 BOM 摘要 |
 | `lceda.autoroute` | 按规范调用极速自动布线：检查点 + 轮询/取消 + 飞线/DRC/线长/过孔/线宽量测 + `pass/partial/failed` 分级 + 截图 |

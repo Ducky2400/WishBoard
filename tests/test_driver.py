@@ -240,6 +240,7 @@ class FakeScriptClient:
         self.sch_netlist = SCH_NET
         self.pcb_netlist = PCB_NET
         self.sch_violations = [{"type": "warn", "rule": "W1", "net": "VCC"}]
+        self.sch_pins: dict[str, dict] | None = None
 
     def open(self, path, headless=True):
         self.opens += 1
@@ -253,10 +254,14 @@ class FakeScriptClient:
     def invoke(self, session, code="", args=None, timeout_ms=None):
         self.codes.append(code)
         if "const IR = " in code and "addNetFlag" in code and "sch_PrimitiveComponent" in code:
+            if self.sch_pins is not None:
+                comps = [{"designator": des, "pins": pins} for des, pins in self.sch_pins.items()]
+            else:
+                comps = [{"designator": c["designator"], "pins": {}} for c in minimal_blinky_ir()["components"]]
             return Envelope(ok=True, value={
                 "ok": True, "projectId": "prj", "pageUuid": "pg1", "schematicUuid": "s1",
                 "identity": {"projectId": "prj", "schematicName": "S1", "pageName": "P1"},
-                "components": [{"designator": c["designator"], "pins": {}} for c in minimal_blinky_ir()["components"]],
+                "components": comps,
                 "wires": [], "flags": [], "persist": {"ok": True},
             })
         if "const IR = " in code and "pcb_Document.importChanges" in code:
@@ -433,6 +438,22 @@ def test_driver_build_minimal_success_and_guards(tmp_path):
     assert res["pcb"]["outline"]["layer"] == 11 and res["pad_nets_verified"] is True
     assert any("addNetFlag" in c for c in client.codes)
     assert any("pcb_Document.importChanges" in c for c in client.codes)
+
+    # 库器件存在未声明去向的引脚（既不在 nets 也未在 no_connects）：写后语义校验拦截，不导入 PCB
+    missing = FakeScriptClient(tmp_path)
+    missing.sch_pins = {"J1": {"1": {}, "2": {}, "3": {}}}
+    with pytest.raises(DriverError, match="未声明去向"):
+        LcedaDriver(missing).build_minimal("sess-x")
+    assert not any("pcb_Document.importChanges" in c for c in missing.codes)
+
+    # 显式列入 no_connects 的引脚可通过语义校验与焊盘空网络对账
+    nc = FakeScriptClient(tmp_path)
+    nc.sch_netlist = MIN_NET
+    nc.pcb_netlist = MIN_NET
+    nc.sch_pins = {"J1": {"1": {}, "2": {}, "3": {}}, **{c["designator"]: {} for c in minimal_blinky_ir()["components"][1:]}}
+    ir = minimal_blinky_ir()
+    ir["schematic"]["no_connects"] = ["J1-3"]
+    assert LcedaDriver(nc).build_minimal("sess-x", ir=ir)["ir_id"] == "minimal_blinky"
 
     # 原理图网表与 IR 不一致：立即中止，绝不导入 PCB
     bad_sch = FakeScriptClient(tmp_path)

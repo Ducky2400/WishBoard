@@ -644,6 +644,8 @@ if (firstPage) {
     const sready = stab ? await eda.dmt_EditorControl.waitForDocumentReady(stab, 30000) : false;
     const sc = sready ? await eda.sch_Document.waitForAllDocsConsistent() : null;
     if (sready && sc && sc.ok && !sc.timeout) {
+      // 打开原理图页后稍等画布/渲染稳定再导 PNG（不保证解决重开工程后模板未渲染，见 schematic-playbook 已知差异）
+      await new Promise(r => setTimeout(r, 800));
       const png = await eda.sch_ManufactureData.getPngFile("schematic", { width: 1600 });
       if (png) {
         const isZip = /\.zip$/i.test(png.name || "") || /zip/i.test(png.type || "");
@@ -919,7 +921,7 @@ try {
     const got = must(await eda.sch_SourcePrimitiveComponent.get({ ...identity, primitiveId: added.primitiveId }), '回读器件 ' + c.designator);
     if (got.designator !== c.designator) throw new Error('位号不一致：期望 ' + c.designator + '，实际 ' + got.designator);
     const pins = {};
-    for (const p of (got.pins || [])) pins[String(p.pinNumber)] = { x: p.x, y: p.y, pinName: p.pinName };
+    for (const p of (got.pins || [])) pins[String(p.pinNumber)] = { x: p.x, y: p.y, pinName: p.pinName, pinId: p.pinId };
     if (c.attr_positions && typeof c.attr_positions === 'object') {
       for (const [key, pos] of Object.entries(c.attr_positions)) {
         const ar = await eda.sch_SourcePrimitiveComponent.updateAttribute({
@@ -972,6 +974,74 @@ try {
     flags.push({ kind: f.kind, net: f.net, x: f.x, y: f.y, primitiveId: res.primitiveId });
   }
 
+  // 未用引脚显式 NC（参考官方开发板：未用引脚全部标 X，避免悬空/误判漏接）
+  const noConnects = [];
+  for (const ref of (IR.schematic.no_connects || [])) {
+    const rawRef = String(ref);
+    const cut = rawRef.indexOf('-');
+    if (cut < 1) throw new Error('no_connects 写法非法：' + rawRef);
+    const des = rawRef.slice(0, cut), pinNum = rawRef.slice(cut + 1);
+    const comp = components.find(c => c.designator === des);
+    if (!comp) throw new Error('no_connects 引用了不存在的器件：' + rawRef);
+    const pin = comp.pins[pinNum];
+    if (!pin || !pin.pinId) {
+      throw new Error('no_connects 找不到引脚：' + rawRef + '（可用引脚：' + Object.keys(comp.pins).join(',') + '）');
+    }
+    const nr = await eda.sch_SourcePin.setNoConnect({
+      ...identity, primitiveId: comp.primitiveId, pinId: pin.pinId, noConnect: true,
+    });
+    if (!nr || !nr.ok) throw new Error('设置 No-Connect 失败 ' + rawRef + ': ' + JSON.stringify(nr));
+    noConnects.push({
+      ref: rawRef, designator: des, pinNumber: pinNum, primitiveId: comp.primitiveId, pinId: pin.pinId,
+      noConnect: !(nr.value && nr.value.noConnect === false),
+    });
+  }
+
+  // 功能块外框 + 标题：外框用 Source 矩形（稳定写盘）；标题优先用旧图元接口写紫色粗体，失败回退 Source 文本
+  const blocks = [];
+  for (const b of (IR.schematic.blocks || [])) {
+    const rect = must(await eda.sch_SourcePrimitiveRectangle.add({
+      ...identity, x: b.x, y: b.y, width: b.width, height: b.height,
+    }), '写功能块图框 ' + (b.title || ''));
+    blocks.push({
+      x: b.x, y: b.y, width: b.width, height: b.height, title: b.title || null,
+      title_x: (b.title_x !== undefined) ? b.title_x : b.x + 12,
+      title_y: (b.title_y !== undefined) ? b.title_y : b.y + b.height - 16,
+      title_size: b.title_size || 22,
+      primitiveId: (rect && rect.primitiveId) || null,
+    });
+  }
+  const blockTitles = [];
+  if (blocks.some(b => b.title)) {
+    try { await eda.sch_Document.waitForAllDocsConsistent(); } catch (e) {}
+    for (const b of blocks) {
+      if (!b.title) continue;
+      let styled = false;
+      try {
+        const t = await eda.sch_PrimitiveText.create(
+          b.title_x, b.title_y, b.title, 0, '#9900FF', 'Arial', b.title_size, true, false, false, 1
+        );
+        if (t) {
+          blockTitles.push({
+            text: b.title, x: b.title_x, y: b.title_y,
+            primitiveId: t.getState_PrimitiveId ? t.getState_PrimitiveId() : null, style: 'legacy',
+          });
+          styled = true;
+        }
+      } catch (e) {}
+      if (!styled) {
+        const tr = await eda.sch_SourcePrimitiveText.add({
+          ...identity, text: b.title, x: b.title_x, y: b.title_y, rotation: 0,
+        });
+        if (!tr || !tr.ok) throw new Error('写功能块标题失败 ' + b.title + ': ' + JSON.stringify(tr));
+        blockTitles.push({
+          text: b.title, x: b.title_x, y: b.title_y,
+          primitiveId: (tr.value && tr.value.primitiveId) || null, style: 'source',
+        });
+      }
+    }
+  }
+
   let persist = null;
   try { persist = await eda.sch_SourceDocument.waitForPersistReady({ projectId: info.uuid, timeoutMs: 15000 }); }
   catch (e) { persist = { error: String(e) }; }
@@ -985,6 +1055,9 @@ try {
     sheet,
     titleBlock,
     texts,
+    blocks,
+    blockTitles,
+    noConnects,
     components,
     wires,
     flags,
@@ -1210,6 +1283,24 @@ class LcedaDriver:
         page_uuid = sch_raw.get("pageUuid")
         if not page_uuid:
             raise DriverError("原理图写入未返回图页 UUID")
+        # 语义强校验：每个库器件的真实引脚都必须有明确去向（接入网络或显式 NC），
+        # 防止“IR 只写了部分引脚、其余悬空但 ERC/网表没报”的漏画（对齐全页/全引脚人画规范）
+        declared_nets = set(expected_pin_net_map(ir))
+        declared_nc = {str(x) for x in (ir.get("schematic", {}).get("no_connects") or [])}
+        unresolved: list[str] = []
+        for comp in sch_raw.get("components") or []:
+            des = str(comp.get("designator") or "")
+            for pin_num in (comp.get("pins") or {}).keys():
+                ref = f"{des}-{pin_num}"
+                if ref not in declared_nets and ref not in declared_nc:
+                    unresolved.append(ref)
+        if unresolved:
+            raise DriverError(
+                "原理图存在未声明去向的引脚（必须接入 nets 或在 schematic.no_connects 显式标 NC）："
+                + "、".join(sorted(unresolved)[:24])
+                + (" 等" if len(unresolved) > 24 else "")
+                + "；PCB 未导入"
+            )
         sch_res = self.sch_analyze_page(session, str(page_uuid), include_netlist=True)
         erc = sch_res["analysis"]
         sch_nets = parse_protel2(sch_res.get("netlist") or "")
@@ -1229,7 +1320,8 @@ class LcedaDriver:
             _inject(_JS_BUILD_PCB, IR_JSON=ir, PCB_NAME=pcb_name),
             timeout_ms=120000,
         )
-        expected_pin_nets = expected_pin_net_map(ir)
+        # IR 里未声明网络的引脚（显式 NC）对应 PCB 焊盘空网络 ""，比较前统一 None/"" 语义
+        expected_pin_nets = {ref: (net or "") for ref, net in expected_pin_net_map(ir).items()}
         actual_pin_nets: dict[str, str] = {}
         for comp in pcb_raw.get("placed") or []:
             des = str(comp.get("designator"))
@@ -1241,7 +1333,7 @@ class LcedaDriver:
         pad_diff = sorted(
             f"{ref}: IR={expected_pin_nets.get(ref)!r} PCB={actual_pin_nets.get(ref)!r}"
             for ref in set(expected_pin_nets) | set(actual_pin_nets)
-            if expected_pin_nets.get(ref) != actual_pin_nets.get(ref)
+            if expected_pin_nets.get(ref, "") != actual_pin_nets.get(ref, "")
         )
         if pad_diff:
             raise DriverError("PCB 焊盘网络与 IR 不一致：" + "；".join(pad_diff[:12]))

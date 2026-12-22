@@ -103,12 +103,18 @@ def minimal_blinky_ir() -> dict[str, Any]:
                     "Version": {"showTitle": False, "showValue": False, "value": "V1.0"},
                 },
             },
-            "texts": [
-                {"text": "5V 电源输入", "x": 196, "y": 590},
-                {"text": "VCC 去耦", "x": 456, "y": 590},
-                {"text": "100nF", "x": 504, "y": 458},
-                {"text": "LED 指示灯（1kΩ 限流）", "x": 696, "y": 575},
+            "blocks": [
+                # 功能块外框与紫色粗体标题：按参考工程（立创·Candis-ESP32S31 开发板）的 A4 人画图习惯，
+                # 每块一个蓝色矩形框，标题放在框内左上角，避免只靠文字浮在图面上。
+                {"x": 160, "y": 385, "width": 190, "height": 240, "title": "5V 电源输入"},
+                {"x": 430, "y": 385, "width": 150, "height": 240, "title": "VCC 去耦"},
+                {"x": 670, "y": 385, "width": 340, "height": 240, "title": "LED 指示灯（1kΩ 限流）"},
             ],
+            "texts": [
+                # 仅保留元件值说明；块标题由 blocks.title 统一生成，避免重复文字与压住电源符号
+                {"text": "100nF", "x": 504, "y": 458},
+            ],
+            "no_connects": [],
             "wires": [
                 # J1 电源输入块（独立放置）：1 脚 → 上方 VCC 符号；2 脚 → 下方 GND 符号
                 {"points": [[240, 485], [200, 485], [200, 540]]},
@@ -181,6 +187,7 @@ def validate_ir(ir: dict[str, Any]) -> list[str]:
 
     nets = ir.get("nets")
     declared_nets: set[str] = set()
+    declared_pins: dict[str, str] = {}
     if not isinstance(nets, dict) or not nets:
         errors.append("nets 必须是非空对象（网络名 → 引脚列表）")
     else:
@@ -199,6 +206,11 @@ def validate_ir(ir: dict[str, Any]) -> list[str]:
                 des = ref.split("-", 1)[0]
                 if designators and des not in designators:
                     errors.append(f"网络 {name} 引用了不存在的器件：{des}")
+                    continue
+                if ref in declared_pins and declared_pins[ref] != str(name):
+                    errors.append(f"引脚 {ref} 同时出现在网络 {declared_pins[ref]} 与 {name}")
+                else:
+                    declared_pins.setdefault(ref, str(name))
 
     outline = (ir.get("board") or {}).get("outline_mil")
     box = None
@@ -284,6 +296,47 @@ def validate_ir(ir: dict[str, Any]) -> list[str]:
                         errors.append(f"texts[{i}] 缺少 text")
                     elif not all(isinstance(t.get(k), (int, float)) for k in ("x", "y")):
                         errors.append(f"texts[{i}] 需要数值 x/y")
+
+        # 功能块图框与标题（参考人画图规范：每块一个框 + 左上角标题）
+        blocks = sch.get("blocks")
+        if blocks is not None:
+            if not isinstance(blocks, list):
+                errors.append("schematic.blocks 必须是数组")
+            else:
+                for i, b in enumerate(blocks):
+                    if not isinstance(b, dict):
+                        errors.append(f"blocks[{i}] 不是对象")
+                        continue
+                    if not all(isinstance(b.get(k), (int, float)) for k in ("x", "y", "width", "height")):
+                        errors.append(f"blocks[{i}] 需要数值 x/y/width/height")
+                    elif b["width"] <= 0 or b["height"] <= 0:
+                        errors.append(f"blocks[{i}] 宽高必须大于 0")
+                    title = b.get("title")
+                    if title is not None and (not isinstance(title, str) or not title.strip()):
+                        errors.append(f"blocks[{i}].title 必须是非空字符串")
+                    ts = b.get("title_size")
+                    if ts is not None and (not isinstance(ts, (int, float)) or not 10 <= ts <= 60):
+                        errors.append(f"blocks[{i}].title_size 必须在 10–60 之间")
+
+        # 未用引脚显式 NC：必须是不在已声明网络中的合法“位号-引脚”引用，且不能重复
+        nc = sch.get("no_connects")
+        if nc is not None:
+            if not isinstance(nc, list):
+                errors.append("schematic.no_connects 必须是数组")
+            else:
+                seen_nc: set[str] = set()
+                for i, ref in enumerate(nc):
+                    if not _pin_ref_ok(ref):
+                        errors.append(f"no_connects[{i}] 写法非法：{ref!r}（应为 位号-引脚号）")
+                        continue
+                    des = ref.split("-", 1)[0]
+                    if designators and des not in designators:
+                        errors.append(f"no_connects[{i}] 引用了不存在的器件：{des}")
+                    if ref in declared_pins:
+                        errors.append(f"no_connects[{i}] 引脚 {ref} 已接入网络 {declared_pins[ref]}，不能同时标记 NC")
+                    if ref in seen_nc:
+                        errors.append(f"no_connects 重复：{ref}")
+                    seen_nc.add(ref)
     return errors
 
 

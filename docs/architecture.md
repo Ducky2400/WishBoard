@@ -23,14 +23,14 @@
 
 ### 最小电路自动闭环（v0 · 4.1.128 实测）
 
-`wishboard/circuit.py` 的 IR 描述“器件（立创料号+库内名称+原理图坐标+属性位置+布局坐标）、期望网络表、导线折线（`net` 可选）、电源符号、图纸/标题栏、图面注释、板框”。`wishboard lceda build`（MCP `lceda.build`）把 IR 写成真实工程并对账，当前内置 `minimal_blinky`（J1 2P 排针 + C1 100nF + R1 1kΩ + D1 LED，3 网络）：
+`wishboard/circuit.py` 的 IR 描述“器件（立创料号+库内名称+原理图坐标+属性位置+布局坐标）、期望网络表、导线折线（`net` 可选）、电源符号、图纸/标题栏、功能块外框与标题（`blocks`）、图面注释（`texts`）、未用引脚显式 NC（`no_connects`）、板框”。`wishboard lceda build`（MCP `lceda.build`）把 IR 写成真实工程并对账，当前内置 `minimal_blinky`（J1 2P 排针 + C1 100nF + R1 1kΩ + D1 LED，3 网络）：
 
-1. **原理图写入**：先放 A4 图纸模板（系统库 `Drawing-Symbol_A4`，`ELIB_SymbolType.DRAWING`，经 `sch_SourcePrimitiveComponent.add` 放置并隐藏自动位号），写标题栏版本/尺寸；再 `projectId = getCurrentProjectInfo().uuid`；`libraryUuid = lib_LibrariesList.getSystemLibraryUuid()`；`lib_Device.searchByProperties({supplierId})` 后按 `name === library_name` 精确匹配（同料号存在多候选，如 C124375），再 `sch_SourcePrimitiveComponent.add`；随后 `get` 回读引脚坐标，`updateAttribute` 调整参考号/型号文字位置，`sch_SourcePrimitiveText.add` 写功能块注释。
+1. **原理图写入**：先放 A4 图纸模板（系统库 `Drawing-Symbol_A4`，`ELIB_SymbolType.DRAWING`，经 `sch_SourcePrimitiveComponent.add` 放置并隐藏自动位号），写标题栏版本/尺寸；再 `projectId = getCurrentProjectInfo().uuid`；`libraryUuid = lib_LibrariesList.getSystemLibraryUuid()`；`lib_Device.searchByProperties({supplierId})` 后按 `name === library_name` 精确匹配（同料号存在多候选，如 C124375），再 `sch_SourcePrimitiveComponent.add`；随后 `get` 回读引脚坐标与 `pinId`，`updateAttribute` 调整参考号/型号文字位置；按参考人画图规范用 `sch_SourcePrimitiveRectangle.add` 画功能块蓝色外框，`sch_PrimitiveText.create` 写紫色 `#9900FF` 粗体块标题（失败回退 `sch_SourcePrimitiveText.add`），`sch_SourcePrimitiveText.add` 写元件值注释；IR 中 `no_connects` 列出的未用引脚用 `sch_SourcePin.setNoConnect` 显式标红 X（是否存在于库器件由驱动回读引脚表拦截）。
 2. **导线规范（实测）**：`sch_SourcePrimitiveWire.add` 每次调用产生独立导线组，**跨组端点相接不会自动并网**（T 型/拐角/延长线都会变成悬空网络），且**器件引脚必须落在某条导线组的端点上**（落在折线中间拐点不算连接）。按真实工程师画法：每块功能单独成形，用短导线 + 就近 VCC/GND 电源符号；**单段导线直接接「引脚 ↔ 电源符号锚点 / 另一引脚」时不传 `net`**（图上不重复显示网络名，网络由电源符号/引脚给出；实测可正确生成 VCC/GND 网表）；只有局部信号网络（如 `LED_A`）在导线上显式写一次 `net`。确有跨组 T 接时才需两段显式写同一 `net`。写后等 `waitForPersistReady` 再留 ~1.2s，让网表/ERC 刷新。
-3. **写后强对账**：先 `sch_Drc.check`（errors 必须为 0；库默认属性会产生 1 条 `ATTRMATCHCODE` warning，属非阻塞提示）并读 Protel2 网表，与 IR `nets` 逐网络逐引脚比对；不一致直接抛 `DriverError`，绝不导入 PCB。写前的 `pre_build` 检查点可回滚。
+3. **写后强对账**：先用回读的 `pinId` 引脚表核对每个真实库引脚都有明确去向（在 `nets` 或在 `no_connects`，否则直接抛 `DriverError` 且不导入 PCB）；再 `sch_Drc.check`（errors 必须为 0；库默认属性会产生 1 条 `ATTRMATCHCODE` warning，属非阻塞提示）并读 Protel2 网表，与 IR `nets` 逐网络逐引脚比对；不一致直接抛 `DriverError`，绝不导入 PCB。写前的 `pre_build` 检查点可回滚。PCB 焊盘对账时，显式 NC 引脚的 IR 空网络与 PCB 焊盘空网络 `""` 按同一语义比较。
 4. **PCB 导入与布局**：打开并 `activateDocument` 目标 PCB → `pcb_Document.importChanges(undefined, true)` → 回读器件并按位号核对 → 在 `BOARD_OUTLINE`（layer 11）用 `pcb_PrimitivePolyline.create('', 11, eda.pcb_MathPolygon.createPolygon(['R', x, y, w, h, 0, 0]), lineWidth, false)` 画矩形板框（`(x,y)` 为左上角，向下延伸 `height`，单位 mil；`PCB_PrimitiveLine.create` 不能画板框）→ `pcb_PrimitiveComponent.modify(id, {x, y, rotation})` 摆放（mil、旋转逆时针）→ `getAllPinsByPrimitiveId` 读焊盘，逐引脚核对 `位号-引脚号 → net` 与 PCB Protel2 网表。
-5. **实测指标（`minimal_blinky`，800×400mil 板框）**：4 器件 / 3 网络；ERC 0 errors / 1 warning（`ATTRMATCHCODE`）；原理图与 PCB 网表均与 IR 3↔3 完全一致；`lceda autoroute` ULTRA_FAST **809ms pass**：飞线 5→0、16 段走线（10–16mil）、2 过孔、总长 1034.28mil、`checkDetailed` DRC 0 错；`wishboard qa report` 的 D3 为 pass。原理图为 A4 图框 + 标题栏（版本 V1.0 / 尺寸 A4），J1 输入、C1 去耦、R1+D1 LED 三块分区画法，电源符号就近放置、信号 `LED_A` 只标一次，导线不重复显示 VCC/GND。产物：`artifacts/circuit_ir.json`、`build.json`、`gerber.zip`、`bom.csv`、`pick_and_place.csv`、`schematic.png`、`pcb_autoroute.png`。
-6. **v0 边界**：仅支持空骨架 + 单页 + 内置 `minimal_blinky`；布局使用 IR 中的确定性坐标（`PCB_Document.autoLayout` 尚未纳入驱动）；未加覆铜/安装孔；通用多电路、多页、布局策略与覆铜模板留待后续。IR 结构与校验已为后续“功能积木 + 布局积木”预留组合位。
+5. **实测指标（`minimal_blinky`，800×400mil 板框）**：4 器件 / 3 网络；ERC 0 errors / 1 warning（`ATTRMATCHCODE`）；原理图与 PCB 网表均与 IR 3↔3 完全一致；`lceda autoroute` ULTRA_FAST **809ms pass**：飞线 5→0、16 段走线（10–16mil）、2 过孔、总长 1034.28mil、`checkDetailed` DRC 0 错；`wishboard qa report` 的 D3 为 pass。原理图为 A4 图框 + 标题栏（版本 V1.0 / 尺寸 A4），J1 输入、C1 去耦、R1+D1 LED 三块带蓝色外框与紫色标题的分区画法，电源符号就近放置、信号 `LED_A` 只标一次，导线不重复显示 VCC/GND；IR 已支持 `blocks` 与 `no_connects`（参考立创·Candis-ESP32S31 开发板校准，见 `docs/reference-candis-s31.md`）。产物：`artifacts/circuit_ir.json`、`build.json`、`gerber.zip`、`bom.csv`、`pick_and_place.csv`、`schematic.png`、`pcb_autoroute.png`。
+6. **v0 边界**：仅支持空骨架 + 单页 + 内置 `minimal_blinky`；布局使用 IR 中的确定性坐标（`PCB_Document.autoLayout` 尚未纳入驱动）；未加覆铜/安装孔；通用多电路、多页、布局策略与覆铜模板留待后续。IR 结构与校验已为后续“功能积木 + 布局积木”预留组合位（已具备 `blocks` 块框/标题与 `no_connects` 显式 NC）。
 
 ### 里程碑与自动动作
 
@@ -124,7 +124,8 @@ D1–D5 的判定依据是运行目录下的 `verification.json`（D3 由 `wishb
 | 设计概念 | 实现位置 |
 |---|---|
 | lceda-pro 驱动（Envelope / 业务失败检查） | `wishboard/lceda.py` |
-| 最小电路 IR、校验与内置 `minimal_blinky` | `wishboard/circuit.py` |
+| 最小电路 IR、校验与内置 `minimal_blinky`（含功能块 `blocks` / 显式 NC `no_connects`） | `wishboard/circuit.py` |
+| 参考工程校准（立创·Candis-ESP32S31 开发板实测指标与可迁移工法） | `docs/reference-candis-s31.md` |
 | 托管编排驱动（IR 写入/对账/骨架工程/就绪/激活/解析/取证/导出/自动布线量化/服务函数） | `wishboard/driver.py` |
 | 运行状态、事件时间线、暂停标记 | `wishboard/runstore.py` |
 | 检查点快照 / 回滚 / 哈希校验 | `wishboard/checkpoint.py` |
