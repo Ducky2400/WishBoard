@@ -52,12 +52,12 @@ def test_mcp_initialize_list_and_tools(tmp_path):
     # tools/list
     names = [t["name"] for t in res[2]["result"]["tools"]]
     for expect in ["drive.start", "drive.checkpoint", "drive.rollback", "drive.narrate", "drive.status",
-                   "drive.pause", "drive.set_grade", "lceda.init", "lceda.tree", "lceda.evidence",
+                   "drive.pause", "drive.set_grade", "lceda.init", "lceda.build", "lceda.tree", "lceda.evidence",
                    "lceda.export", "lceda.autoroute", "lceda.close", "qa.verify", "qa.record", "qa.diff", "qa.export",
                    "kb.blocks", "kb.rules", "spec.card"]:
         assert expect in names
-    assert len(names) == 20
-    assert len(set(names)) == 20
+    assert len(names) == 21
+    assert len(set(names)) == 21
     # drive.start
     started = json.loads(res[3]["result"]["content"][0]["text"])
     assert started["id"] and started["wish"] == "做一块温湿度计"

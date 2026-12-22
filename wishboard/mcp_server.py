@@ -26,6 +26,7 @@ from .driver import (
     LcedaDriver,
     close_tracked_session,
     run_autoroute,
+    run_build,
     run_close,
     run_evidence,
     run_export,
@@ -142,6 +143,16 @@ TOOLS: list[dict[str, Any]] = [
         }),
     },
     {
+        "name": "lceda.build",
+        "description": "在空骨架工程上按结构化 IR 自动写原理图（显式网络名导线 + 电源符号）、从原理图导入 PCB、建板框并布局；写后用 ERC 与原理图/PCB 网表逐项对账，失败即报错。当前内置 minimal_blinky。",
+        "inputSchema": _schema({
+            "run_id": _RUN,
+            "circuit": {"type": "string", "enum": ["minimal_blinky"], "default": "minimal_blinky"},
+            "board": {"type": "string", "description": "PCB 名称（可选，默认第一块 PCB）"},
+            "checkpoint": {"type": "boolean", "default": True, "description": "写入前是否创建 pre_build 检查点"},
+        }),
+    },
+    {
         "name": "lceda.tree",
         "description": "读取当前工程文档树：板子、原理图、图页与 PCB 的 UUID/名称，供激活文档与取证选板。",
         "inputSchema": _schema({"run_id": _RUN}),
@@ -246,6 +257,13 @@ class WishBoardMCP:
             return load_rules()
         if name == "lceda.init":
             return run_init(self.store, rid, name=args.get("name"))
+        if name == "lceda.build":
+            return run_build(
+                self.store, rid,
+                circuit=str(args.get("circuit") or "minimal_blinky"),
+                board=args.get("board"),
+                checkpoint=bool(args.get("checkpoint", True)),
+            )
         if name == "lceda.tree":
             state = self.store.load_state(rid)
             sid = state.get("session_id")

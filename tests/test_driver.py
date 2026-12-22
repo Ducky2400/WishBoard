@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from wishboard.circuit import expected_pin_net_map, minimal_blinky_ir
 from wishboard.driver import (
     DEFAULT_AUTOROUTE_WIDTHS,
     DriverError,
@@ -17,6 +18,7 @@ from wishboard.driver import (
     parse_pcb_drc_result,
     parse_protel2,
     parse_sch_drc,
+    run_build,
     scaffold_project,
     select_board,
     skeleton_index,
@@ -235,6 +237,9 @@ class FakeScriptClient:
         self.codes: list[str] = []
         self.tree_calls = 0
         self.autoroute_payload = _raw_auto()
+        self.sch_netlist = SCH_NET
+        self.pcb_netlist = PCB_NET
+        self.sch_violations = [{"type": "warn", "rule": "W1", "net": "VCC"}]
 
     def open(self, path, headless=True):
         self.opens += 1
@@ -247,6 +252,24 @@ class FakeScriptClient:
 
     def invoke(self, session, code="", args=None, timeout_ms=None):
         self.codes.append(code)
+        if "const IR = " in code and "addNetFlag" in code and "sch_PrimitiveComponent" in code:
+            return Envelope(ok=True, value={
+                "ok": True, "projectId": "prj", "pageUuid": "pg1", "schematicUuid": "s1",
+                "identity": {"projectId": "prj", "schematicName": "S1", "pageName": "P1"},
+                "components": [{"designator": c["designator"], "pins": {}} for c in minimal_blinky_ir()["components"]],
+                "wires": [], "flags": [], "persist": {"ok": True},
+            })
+        if "const IR = " in code and "pcb_Document.importChanges" in code:
+            pin_nets = expected_pin_net_map(minimal_blinky_ir())
+            by_des: dict[str, list[dict]] = {}
+            for ref, net in pin_nets.items():
+                des, num = ref.split("-", 1)
+                by_des.setdefault(des, []).append({"number": num, "net": net, "x": 0, "y": 0})
+            return Envelope(ok=True, value={
+                "ok": True, "pcb": {"name": "PCB1", "uuid": "p1"}, "imported": True,
+                "outline": {"primitiveId": "o1", "layer": 11},
+                "placed": [{"designator": des, "primitiveId": f"id-{des}", "pads": pads} for des, pads in by_des.items()],
+            })
         if "getCurrentProjectInfo" in code:
             self.tree_calls += 1
             board = {"name": "Board1", "uuid": "b1", "schematic": {"name": "S1", "uuid": "s1", "pages": []}, "pcb": None}
@@ -263,7 +286,7 @@ class FakeScriptClient:
                 "pages": board["schematic"]["pages"],
             })
         if "sch_Drc.check" in code:
-            return Envelope(ok=True, value={"ok": True, "tabId": "t-sch", "violations": [{"type": "warn", "rule": "W1", "net": "VCC"}], "netlist": SCH_NET})
+            return Envelope(ok=True, value={"ok": True, "tabId": "t-sch", "violations": self.sch_violations, "netlist": self.sch_netlist})
         if "startAutoRouting" in code:
             shot = self._embedded_path(code, "const path = ")
             if shot:
@@ -275,7 +298,7 @@ class FakeScriptClient:
             return Envelope(ok=True, value={
                 "ok": True, "tabId": "t-pcb", "mode": "detailed",
                 "drc": {"state": "passed", "totalCount": 0, "failedItems": 0, "groups": [], "violations": []},
-                "drcError": None, "netlist": PCB_NET,
+                "drcError": None, "netlist": self.pcb_netlist,
             })
         if "getGerberFile" in code:
             out_dir = self._embedded_path(code, "const outDir = ")
@@ -376,3 +399,96 @@ def test_driver_business_failure_raises(tmp_path):
     drv = LcedaDriver(FailingClient(tmp_path))
     with pytest.raises(DriverError):
         drv.activate_document("s", "bad-uuid")
+
+
+MIN_NET = """(
+VCC 
+J1-1 P
+C1-1 P
+R1-1 P
+)
+(
+GND 
+J1-2 P
+C1-2 P
+D1-2 P
+)
+(
+LED_A 
+R1-2 P
+D1-1 P
+)
+"""
+
+
+def test_driver_build_minimal_success_and_guards(tmp_path):
+    client = FakeScriptClient(tmp_path)
+    client.sch_netlist = MIN_NET
+    client.pcb_netlist = MIN_NET
+    drv = LcedaDriver(client)
+    res = drv.build_minimal("sess-x")
+    assert res["ir_id"] == "minimal_blinky"
+    assert res["erc"]["errors"] == 0 and res["erc"]["warnings"] == 1
+    assert res["sch_netlist"]["mismatches"] == 0 and res["pcb_netlist"]["mismatches"] == 0
+    assert res["pcb"]["outline"]["layer"] == 11 and res["pad_nets_verified"] is True
+    assert any("addNetFlag" in c for c in client.codes)
+    assert any("pcb_Document.importChanges" in c for c in client.codes)
+
+    # 原理图网表与 IR 不一致：立即中止，绝不导入 PCB
+    bad_sch = FakeScriptClient(tmp_path)
+    bad_sch.sch_netlist = MIN_NET.replace("R1-1 P\n", "")
+    with pytest.raises(DriverError, match="原理图网表与 IR 不一致"):
+        LcedaDriver(bad_sch).build_minimal("sess-x")
+    assert not any("pcb_Document.importChanges" in c for c in bad_sch.codes)
+
+    # ERC 有 error：立即中止，绝不导入 PCB
+    bad_erc = FakeScriptClient(tmp_path)
+    bad_erc.sch_netlist = MIN_NET
+    bad_erc.sch_violations = [{"type": "error", "rule": "SHORT"}]
+    with pytest.raises(DriverError, match="原理图 ERC 未通过"):
+        LcedaDriver(bad_erc).build_minimal("sess-x")
+    assert not any("pcb_Document.importChanges" in c for c in bad_erc.codes)
+
+    # PCB 焊盘网络与 IR 不一致：报错
+    class BadPadClient(FakeScriptClient):
+        def invoke(self, session, code="", args=None, timeout_ms=None):
+            env = super().invoke(session, code=code, args=args, timeout_ms=timeout_ms)
+            if "pcb_Document.importChanges" in code and isinstance(env.value, dict) and env.value.get("ok"):
+                env.value["placed"][0]["pads"][0]["net"] = "WRONG"
+            return env
+
+    bad_pad = BadPadClient(tmp_path)
+    bad_pad.sch_netlist = MIN_NET
+    bad_pad.pcb_netlist = MIN_NET
+    with pytest.raises(DriverError, match="PCB 焊盘网络与 IR 不一致"):
+        LcedaDriver(bad_pad).build_minimal("sess-x")
+
+
+def test_run_build_writes_ir_and_events(store, run_with_ws, monkeypatch):
+    rid = run_with_ws["id"]
+    store.update_state(rid, session_id="sess-x")
+
+    def fake_build(self, session, ir=None, pcb_name=None):
+        assert session == "sess-x"
+        ir = ir or minimal_blinky_ir()
+        return {
+            "ir_id": ir["id"], "ir_version": ir["version"],
+            "schematic": {"components": ir["components"]},
+            "erc": {"errors": 0, "warnings": 0},
+            "sch_netlist": {"nets": ir["nets"]},
+            "pcb": {"placed": [{} for _ in ir["components"]]},
+            "pcb_netlist": {"nets": ir["nets"]},
+            "pre_route_drc": {}, "pad_nets_verified": True, "recorded_at": "now",
+        }
+
+    monkeypatch.setattr(LcedaDriver, "build_minimal", fake_build)
+    res = run_build(store, rid, checkpoint=False)
+    assert res["run_id"] == rid
+    art = store.run_dir(rid) / "artifacts"
+    assert (art / "circuit_ir.json").is_file() and (art / "build.json").is_file()
+    saved_ir = json.loads((art / "circuit_ir.json").read_text(encoding="utf-8"))
+    assert saved_ir["id"] == "minimal_blinky"
+    events = store.read_events(rid)
+    assert any(e["kind"] == "lceda_build" for e in events)
+    with pytest.raises(DriverError, match="未知的内置电路"):
+        run_build(store, rid, circuit="nope", checkpoint=False)

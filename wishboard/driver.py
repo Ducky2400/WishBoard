@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .checkpoint import CheckpointError, CheckpointManager
+from .circuit import CircuitError, expected_pin_net_map, minimal_blinky_ir, require_valid, validate_ir
 from .lceda import Envelope, LcedaClient, LcedaError
 from .runstore import RunStore, utc_now
 
@@ -816,6 +817,209 @@ return {
 """
 
 
+_JS_BUILD_SCHEMATIC = r"""
+const IR = __IR_JSON__;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const must = (r, what) => { if (!r || !r.ok) throw new Error(what + ': ' + JSON.stringify(r)); return r.value; };
+try {
+  const sysLibUuid = await eda.lib_LibrariesList.getSystemLibraryUuid();
+  const info = await eda.dmt_Project.getCurrentProjectInfo();
+  const schematics = await eda.dmt_Schematic.getAllSchematicsInfo();
+  const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+  if (!sysLibUuid) throw new Error('无法读取系统库 UUID');
+  if (!info || !info.uuid) throw new Error('无法读取当前工程信息');
+  if (!schematics || !schematics.length || !pages || !pages.length) throw new Error('文档树未就绪：缺少原理图或图页');
+  const identity = { projectId: info.uuid, schematicName: schematics[0].name, pageName: pages[0].name };
+
+  // 只允许空白图页：避免在已有设计上叠加出重复器件/导线。
+  const tabId = await eda.dmt_EditorControl.openDocument(pages[0].uuid);
+  if (!tabId || !(await eda.dmt_EditorControl.waitForDocumentReady(tabId, 30000))) throw new Error('原理图页未就绪');
+  await sleep(400);
+  try { await eda.sch_Document.waitForAllDocsConsistent(); } catch (e) {}
+  const existing = await eda.sch_PrimitiveComponent.getAll();
+  if (Array.isArray(existing) && existing.some(c => {
+    try { return c.getState_ComponentType() === 'part'; } catch (e) { return false; }
+  })) {
+    throw new Error('原理图页不是空的：v0 最小电路写入器只支持空骨架工程');
+  }
+
+  const resolveDevice = async (c) => {
+    let lastErr = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const list = await eda.lib_Device.searchByProperties({ supplierId: c.supplier_part }, undefined, undefined, undefined, 5, 1);
+        const items = Array.isArray(list) ? list : [];
+        const exact = items.find(x => x && x.name === c.library_name);
+        if (!exact) {
+          const names = items.map(x => x && x.name).filter(Boolean).join(', ') || '无结果';
+          throw new Error('系统库找不到 ' + c.supplier_part + ' / ' + c.library_name + '（候选：' + names + '）');
+        }
+        return exact;
+      } catch (e) {
+        lastErr = e;
+        if (!String(e).includes('DOCUMENT_NOT_READY')) break;
+        await sleep(500);
+      }
+    }
+    throw lastErr;
+  };
+
+  const components = [];
+  for (const c of IR.components) {
+    const item = await resolveDevice(c);
+    const opts = {
+      ...identity,
+      libraryUuid: sysLibUuid,
+      name: item.name,
+      x: c.schematic.x,
+      y: c.schematic.y,
+      designator: c.designator,
+      rotation: c.schematic.rotation || 0,
+    };
+    if (c.properties && Object.keys(c.properties).length) opts.properties = c.properties;
+    const added = must(await eda.sch_SourcePrimitiveComponent.add(opts), '放置器件 ' + c.designator);
+    const got = must(await eda.sch_SourcePrimitiveComponent.get({ ...identity, primitiveId: added.primitiveId }), '回读器件 ' + c.designator);
+    if (got.designator !== c.designator) throw new Error('位号不一致：期望 ' + c.designator + '，实际 ' + got.designator);
+    const pins = {};
+    for (const p of (got.pins || [])) pins[String(p.pinNumber)] = { x: p.x, y: p.y, pinName: p.pinName };
+    components.push({
+      key: c.key || c.designator,
+      designator: got.designator,
+      primitiveId: got.primitiveId,
+      supplierPart: c.supplier_part,
+      resolvedName: item.name,
+      footprintName: item.footprint ? item.footprint.name : null,
+      pins,
+    });
+  }
+
+  // 实测：Source Wire.add 按调用分成独立导线组，跨组并网必须显式写同一 net。
+  const wires = [];
+  for (const w of IR.schematic.wires) {
+    const line = [];
+    for (const pt of w.points) line.push(pt[0], pt[1]);
+    const res = must(await eda.sch_SourcePrimitiveWire.add({ ...identity, net: w.net, line }), '写导线 ' + w.net);
+    wires.push({ net: res.net, primitiveId: res.primitiveId, points: w.points });
+  }
+
+  const flagTypes = {
+    power: ESCH_SourcePrimitiveComponentNetFlagType.POWER,
+    ground: ESCH_SourcePrimitiveComponentNetFlagType.GROUND,
+  };
+  const flags = [];
+  for (const f of (IR.schematic.power_flags || [])) {
+    const type = flagTypes[f.kind];
+    if (!type) throw new Error('未知电源符号类型：' + f.kind);
+    const res = must(await eda.sch_SourcePrimitiveComponent.addNetFlag({
+      ...identity, type, net: f.net, x: f.x, y: f.y, rotation: f.rotation || 0,
+    }), '放置网络符号 ' + f.net);
+    flags.push({ kind: f.kind, net: f.net, x: f.x, y: f.y, primitiveId: res.primitiveId });
+  }
+
+  let persist = null;
+  try { persist = await eda.sch_SourceDocument.waitForPersistReady({ projectId: info.uuid, timeoutMs: 15000 }); }
+  catch (e) { persist = { error: String(e) }; }
+  await sleep(1200);
+  return {
+    ok: true,
+    projectId: info.uuid,
+    pageUuid: pages[0].uuid,
+    schematicUuid: schematics[0].uuid,
+    identity,
+    components,
+    wires,
+    flags,
+    persist,
+  };
+} catch (e) {
+  return { ok: false, error: String(e) };
+}
+"""
+
+_JS_BUILD_PCB = r"""
+const IR = __IR_JSON__;
+const pcbName = __PCB_NAME__;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+try {
+  const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+  const target = pcbName ? (pcbs || []).find(p => p.name === pcbName) : (pcbs || [])[0];
+  if (!target) throw new Error('工程里没有目标 PCB' + (pcbName ? '：' + pcbName : ''));
+  const tabId = await eda.dmt_EditorControl.openDocument(target.uuid);
+  if (!tabId || !(await eda.dmt_EditorControl.waitForDocumentReady(tabId, 30000))) throw new Error('PCB 未就绪');
+  await eda.dmt_EditorControl.activateDocument(tabId);
+  await sleep(500);
+
+  const preIds = await eda.pcb_PrimitiveComponent.getAllPrimitiveId();
+  if (Array.isArray(preIds) && preIds.length > 0) {
+    throw new Error('PCB 里已有器件：v0 最小布局器只支持空骨架导入');
+  }
+  const imported = await eda.pcb_Document.importChanges(undefined, true);
+  if (!imported) throw new Error('PCB importChanges(force=true) 返回 false');
+  await sleep(900);
+
+  const ids = await eda.pcb_PrimitiveComponent.getAllPrimitiveId();
+  const raw = ids && ids.length ? await eda.pcb_PrimitiveComponent.get(ids) : [];
+  const comps = Array.isArray(raw) ? raw : (raw ? [raw] : []);
+  const byDes = {};
+  for (const c of comps) byDes[c.getState_Designator()] = c;
+  const expected = IR.components.map(c => c.designator);
+  const missing = expected.filter(d => !byDes[d]);
+  if (missing.length) throw new Error('PCB 导入后缺少器件：' + missing.join(', '));
+  const extra = Object.keys(byDes).filter(d => !expected.includes(d));
+  if (extra.length) throw new Error('PCB 导入后出现未声明器件：' + extra.join(', '));
+
+  const o = IR.board.outline_mil;
+  const poly = eda.pcb_MathPolygon.createPolygon(['R', o.x, o.y, o.width, o.height, 0, 0]);
+  if (!poly) throw new Error('板框多边形创建失败');
+  const outline = await eda.pcb_PrimitivePolyline.create('', 11, poly, o.line_width || 10, false);
+  if (!outline) throw new Error('板框创建失败（BOARD_OUTLINE 层 11）');
+  const outlineLayer = outline.getState_Layer();
+
+  const padNum = (p) => {
+    try {
+      const v = p.getState_PadNumber;
+      if (typeof v === 'function') return v.call(p);
+      if (v !== undefined && v !== null) return v;
+      const n = p.getState_Number;
+      if (typeof n === 'function') return n.call(p);
+      if (n !== undefined && n !== null) return n;
+    } catch (e) {}
+    return null;
+  };
+
+  const placed = [];
+  for (const c of IR.components) {
+    const comp = byDes[c.designator];
+    const p = c.placement;
+    if (!p) throw new Error('缺少布局坐标：' + c.designator);
+    await eda.pcb_PrimitiveComponent.modify(comp.getState_PrimitiveId(), { x: p.x, y: p.y, rotation: p.rotation || 0 });
+    const got = await eda.pcb_PrimitiveComponent.get(comp.getState_PrimitiveId());
+    if (!got) throw new Error('布局后回读失败：' + c.designator);
+    const pads = await eda.pcb_PrimitiveComponent.getAllPinsByPrimitiveId(got.getState_PrimitiveId());
+    const padList = (Array.isArray(pads) ? pads : []).map(pd => ({
+      number: padNum(pd), net: pd.getState_Net(), x: pd.getState_X(), y: pd.getState_Y(),
+    }));
+    placed.push({
+      designator: c.designator,
+      primitiveId: got.getState_PrimitiveId(),
+      x: got.getState_X(), y: got.getState_Y(), rotation: got.getState_Rotation(),
+      pads: padList,
+    });
+  }
+  await sleep(600);
+  return {
+    ok: true,
+    pcb: { name: target.name, uuid: target.uuid, tabId },
+    imported: true,
+    outline: { primitiveId: outline.getState_PrimitiveId(), layer: outlineLayer, x: o.x, y: o.y, width: o.width, height: o.height },
+    placed,
+  };
+} catch (e) {
+  return { ok: false, error: String(e) };
+}
+"""
+
+
 def _inject(script: str, **values: Any) -> str:
     out = script
     for key, val in values.items():
@@ -928,6 +1132,90 @@ class LcedaDriver:
         except Exception:
             self.close_session(sid)
             raise
+
+    # ------------------------------------------------------------------ 结构化写入（最小电路闭环）
+    def build_minimal(self, session: str, ir: dict | None = None, pcb_name: str | None = None) -> dict:
+        """按结构化 IR 在空骨架上写入原理图、导入 PCB、建板框并放置器件。
+
+        写后自动对账：ERC errors 必须为 0，原理图网表、PCB 焊盘网络、PCB 网表必须与 IR 的
+        `nets` 逐项一致；任何不一致都抛 DriverError，不靠模型“看起来连上了”。
+        """
+        ir = require_valid(ir if ir is not None else minimal_blinky_ir())
+        expected = {str(k): {str(p) for p in v} for k, v in ir["nets"].items()}
+
+        sch_raw = self._invoke(
+            session,
+            _inject(_JS_BUILD_SCHEMATIC, IR_JSON=ir),
+            timeout_ms=120000,
+        )
+        page_uuid = sch_raw.get("pageUuid")
+        if not page_uuid:
+            raise DriverError("原理图写入未返回图页 UUID")
+        sch_res = self.sch_analyze_page(session, str(page_uuid), include_netlist=True)
+        erc = sch_res["analysis"]
+        sch_nets = parse_protel2(sch_res.get("netlist") or "")
+        sch_cmp = compare_netlists(expected, sch_nets)
+        if erc["errors"] > 0:
+            rules = "、".join(f"{k}×{v}" for k, v in (erc.get("by_rule") or {}).items()) or "未知"
+            raise DriverError(f"原理图 ERC 未通过：errors={erc['errors']}（{rules}）；写入已中止，PCB 未导入")
+        if sch_cmp["mismatches"] > 0:
+            raise DriverError(
+                "原理图网表与 IR 不一致："
+                f"仅 IR 有={sch_cmp['only_sch']}，仅实际有={sch_cmp['only_pcb']}，内容不同={sch_cmp['differing']}；"
+                "常见原因是符号引脚坐标变化或导线未带显式网络名。PCB 未导入"
+            )
+
+        pcb_raw = self._invoke(
+            session,
+            _inject(_JS_BUILD_PCB, IR_JSON=ir, PCB_NAME=pcb_name),
+            timeout_ms=120000,
+        )
+        expected_pin_nets = expected_pin_net_map(ir)
+        actual_pin_nets: dict[str, str] = {}
+        for comp in pcb_raw.get("placed") or []:
+            des = str(comp.get("designator"))
+            for pad in comp.get("pads") or []:
+                num = pad.get("number")
+                if num is None or str(num) == "":
+                    continue
+                actual_pin_nets[f"{des}-{num}"] = str(pad.get("net") or "")
+        pad_diff = sorted(
+            f"{ref}: IR={expected_pin_nets.get(ref)!r} PCB={actual_pin_nets.get(ref)!r}"
+            for ref in set(expected_pin_nets) | set(actual_pin_nets)
+            if expected_pin_nets.get(ref) != actual_pin_nets.get(ref)
+        )
+        if pad_diff:
+            raise DriverError("PCB 焊盘网络与 IR 不一致：" + "；".join(pad_diff[:12]))
+
+        pcb_meta = pcb_raw.get("pcb") or {}
+        pcb_res = self.pcb_analyze(session, str(pcb_meta.get("uuid")), include_netlist=True)
+        pcb_nets = parse_protel2(pcb_res.get("netlist") or "")
+        pcb_cmp = compare_netlists(expected, pcb_nets)
+        if pcb_cmp["mismatches"] > 0:
+            raise DriverError(
+                "PCB 网表与 IR 不一致："
+                f"仅 IR 有={pcb_cmp['only_sch']}，仅 PCB 有={pcb_cmp['only_pcb']}，内容不同={pcb_cmp['differing']}"
+            )
+        return {
+            "ir_id": ir.get("id"),
+            "ir_version": ir.get("version"),
+            "schematic": sch_raw,
+            "erc": erc,
+            "sch_netlist": {
+                "nets": {k: sorted(v) for k, v in sch_nets.items()},
+                "expected": {k: sorted(v) for k, v in expected.items()},
+                "mismatches": 0,
+            },
+            "pcb": pcb_raw,
+            "pre_route_drc": pcb_res["parsed_drc"],
+            "pcb_netlist": {
+                "nets": {k: sorted(v) for k, v in pcb_nets.items()},
+                "expected": {k: sorted(v) for k, v in expected.items()},
+                "mismatches": 0,
+            },
+            "pad_nets_verified": True,
+            "recorded_at": utc_now(),
+        }
 
     # ------------------------------------------------------------------ 文档激活
     def activate_document(self, session: str, doc_uuid: str, timeout_ms: int = 30000) -> dict:
@@ -1253,6 +1541,50 @@ def run_export(store: RunStore, run_id: str | None = None, board: str | None = N
         artifacts=[f["name"] for f in res["files"]],
     )
     res["run_id"] = rid
+    return res
+
+
+def run_build(store: RunStore, run_id: str | None = None, circuit: str = "minimal_blinky",
+              board: str | None = None, checkpoint: bool = True) -> dict:
+    """在本次运行的空骨架工程上写入内置最小电路，并做写后 netlist/ERC 对账。"""
+    rid, _state, sid = _run_session(store, run_id)
+    if circuit != "minimal_blinky":
+        raise DriverError(f"未知的内置电路：{circuit}（当前支持：minimal_blinky）")
+    ir = minimal_blinky_ir()
+    errors = validate_ir(ir)
+    if errors:
+        raise DriverError("内置电路 IR 校验失败：" + "；".join(errors))
+    ckpt_name = None
+    if checkpoint:
+        try:
+            ckpt_name = CheckpointManager(store).create(
+                rid, label="pre_build", note="最小电路写入前（空骨架）"
+            )["name"]
+        except CheckpointError:
+            ckpt_name = None
+    res = LcedaDriver().build_minimal(sid, ir=ir, pcb_name=board)
+    res["checkpoint_before"] = ckpt_name
+    res["run_id"] = rid
+    art = store.run_dir(rid) / "artifacts"
+    art.mkdir(parents=True, exist_ok=True)
+    (art / "circuit_ir.json").write_text(json.dumps(ir, ensure_ascii=False, indent=2), encoding="utf-8")
+    (art / "build.json").write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+    from .qa import QAService
+
+    QAService(store).record({
+        "erc": {"errors": res["erc"]["errors"], "warnings": res["erc"]["warnings"]},
+        "netlist": {
+            "sch_nets": len(res["sch_netlist"]["nets"]),
+            "pcb_nets": len(res["pcb_netlist"]["nets"]),
+            "mismatches": 0,
+        },
+    }, rid)
+    msg = (
+        f"已按 IR `{circuit}` 写入原理图：{len(ir['components'])} 器件/{len(ir['nets'])} 网络，"
+        f"ERC {res['erc']['errors']} 错/{res['erc']['warnings']} 警告；"
+        f"PCB 已导入并布局 {len(res['pcb'].get('placed') or [])} 器件"
+    )
+    store.append_event(rid, kind="lceda_build", message=msg, ok=True)
     return res
 
 
