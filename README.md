@@ -108,7 +108,7 @@ wishboard qa export
 
 > 官方 `lceda-pro --mcp stdio` 只暴露 3 个元工具：`lceda-pro.help` / `lceda-pro.discover` / `lceda-pro.call`；宿主先 `discover` 查当前 class/method 与参数 schema，再 `call`。
 
-`skill/SKILL.md` 是给宿主 Agent 的施工纪律（也强调：AI 全权操作工程、里程碑留档、运行时查 API、写后等屏障、看效果再收工）；`skill/references/` 按阶段渐进加载四册：`schematic-playbook.md`（原理图规范、ERC 与 PNG 自检）、`pcb-playbook.md`（布局/DRC/导出规范）、`autoroute-spec.md`（自动布线调用方式、衡量口径、分级与回退）、`checklists.md`（阶段清单 + `verification.json` 证据字段对照）。规范尽量配一个可判定检查：硬规则在 `kb/rules.json` + `wishboard/qa.py`（D1–D5），纯经验技巧留在手册里。
+`skill/SKILL.md` 是给宿主 Agent 的施工纪律（也强调：AI 全权操作工程、里程碑留档、运行时查 API、写后等屏障、看效果再收工）；`skill/references/` 按阶段渐进加载四册：`schematic-playbook.md`（原理图规范、ERC 与 PNG 自检）、`pcb-playbook.md`（布局/DFA/DRC/导出规范）、`autoroute-spec.md`（自动布线调用方式、衡量口径、分级与回退）、`checklists.md`（阶段清单 + `verification.json` 证据字段对照）；另有按需读取的 `lceda-api-notes.md`（版本相关 API 行为备忘与坑，签名仍现查 `doc api`）。规范只写跨板通用规则，示范板坐标/实测数据留在 `docs/reference-candis-s31.md` 与 `examples/usb_c_3v3_breakout/README.md`。规范尽量配一个可判定检查：硬规则在 `kb/rules.json` + `wishboard/qa.py`（D1–D5），纯经验技巧留在手册里。
 
 ### BoardSpec 与决策卡
 
@@ -190,7 +190,7 @@ wishboard case validate --dir cases --replay
 │   └── cli.py               命令行入口
 ├── skill/
 │   ├── SKILL.md             宿主 Agent 的施工纪律与工作流（常驻）
-│   └── references/          按阶段读取：schematic-playbook.md / pcb-playbook.md / autoroute-spec.md / checklists.md
+│   └── references/          按阶段读取：schematic-playbook.md / pcb-playbook.md / autoroute-spec.md / checklists.md；按需读 lceda-api-notes.md
 ├── examples/usb_c_3v3_breakout/  第二块端到端验证板示范（外部 IR + live 后处理脚本 + 实测记录）
 ├── docs/architecture.md     架构：托管循环、旁观协议、检查点策略、知识库
 ├── kb/                      参考工法库（registry.json / rules.json / verification.example.json，拓展方向）

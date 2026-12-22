@@ -69,7 +69,7 @@
 |---|---|
 | 检查点与回滚 | `.eprj3` 是纯文本，git 可逐行 diff；改坏回滚成本极低。回滚前先关闭本次运行的 headless 会话（`wishboard rollback` / `drive.rollback` 自动处理），再还原磁盘并 `lceda init` 重开，避免编辑器双向同步覆盖回滚结果 |
 | 旁路看门狗 | 独立守护进程周期性抽样对象数量、DRC 状态、飞线、工程文件完整性；模型忘了校验也能被发现 |
-| 施工纪律 | 常驻写在 `skill/SKILL.md`：运行时 `doc api` 查签名、写后等屏障、`invoke` 分批 20–25 个、大代码走 `--code-file`、顶层 `return`、检查 `value`、只关自己的会话；画法技巧按阶段加载 `skill/references/`（`schematic-playbook.md`、`pcb-playbook.md`、`autoroute-spec.md`、`checklists.md`），不常驻上下文 |
+| 施工纪律 | 常驻写在 `skill/SKILL.md`：运行时 `doc api` 查签名、写后等屏障、`invoke` 分批 20–25 个、大代码走 `--code-file`、顶层 `return`、检查 `value`、只关自己的会话；画法技巧按阶段加载 `skill/references/`（`schematic-playbook.md`、`pcb-playbook.md`、`autoroute-spec.md`、`checklists.md`），直接写 Source API / 排查异常时再按需读 `lceda-api-notes.md`；规范只写通用规则，单板调试坐标/实测数据留在 docs 与 example README，避免污染主提示 |
 | 自动布线规范 | `autoroute-spec.md`：官方极速引擎只作候选生成器；统一由 `driver.autoroute` 调用：激活 PCB → 记录飞线/网络/过孔基线 → 启用信号层 V/H 分配 + 网络类线宽（默认 5V=24/3V3=16/GND=16/信号=10 mil）→ `startAutoRouting(ULTRA_FAST)` → 轮询 `getAutoJobStatus`（停滞/超时 `cancelAutoJob`，取消即丢弃几何）→ 等 1.2s → 量测飞线/DRC/网络长度/过孔/线宽/日志 → `pass/partial/failed` 分级与回退 |
 | 渲染图自检 | `lceda export` 通过 `sys_FileSystem.saveFileToFileSystem` 无对话框导出 `pcb.png` / `schematic.png`（同步到 `screenshots/`），智能体与驾驶舱都能实际看图；数值与视觉双重检查 |
 | 失败降级 | 连续修不好不硬停，在时间线提示并给选项：回退检查点 / 换策略重试 / 人工接管 |
@@ -86,7 +86,7 @@
 - 功能积木（参数化电路 + 端口 + 物料约束）与布局积木（区域、靠边、净空、坐标朝向）分开、独立版本、互相绑定。
 - 每块积木带来源、许可、验证等级 L1/L2/L3、自检用例。
 - **AI 可选参考以降低出错率，也允许超出积木自由发挥**；积木库是拓展方向，首发只内置撑起英雄案例的少量积木。
-- 规范的落位分四层：行为纪律 → `skill/SKILL.md`；画法技巧 → `skill/references/`；硬规则 → `kb/rules.json` + `wishboard/qa.py`（`check_type`: `auto` 离线判定 / `lceda` 需回读 EDA / `manual` 人工留档）；已验证范例 → `kb/registry.json`。平台 API 签名不落库，运行时查 `doc api`。
+- 规范的落位分四层：行为纪律 → `skill/SKILL.md`；画法技巧 → `skill/references/`（API 行为备忘 `lceda-api-notes.md` 仅按需加载）；硬规则 → `kb/rules.json` + `wishboard/qa.py`（`check_type`: `auto` 离线判定 / `lceda` 需回读 EDA / `manual` 人工留档）；已验证范例 → `kb/registry.json`、`examples/`、`docs/`。平台 API 签名不落库，运行时查 `doc api`。
 
 ## 6.1 校验证据与 D 系列检查
 
@@ -140,7 +140,7 @@ D1–D5 的判定依据是运行目录下的 `verification.json`（D3 由 `wishb
 | BoardSpec、A 类字段、冲突规则、决策卡 | `wishboard/spec.py` |
 | QA 报告（Q1–Q6 + D1–D5 证据检查）、证据记录、检查点 diff、交付打包 | `wishboard/qa.py` + `kb/rules.json` + `kb/verification.example.json` |
 | 参考工法库与规则加载 | `wishboard/kb.py` + `kb/*.json` |
-| 施工规范：常驻纪律 + 分阶段手册 + 自动布线规范 + 阶段清单/证据字段 | `skill/SKILL.md` + `skill/references/{schematic-playbook,pcb-playbook,autoroute-spec,checklists}.md` |
+| 施工规范：常驻纪律 + 分阶段手册 + 自动布线规范 + 阶段清单/证据字段 + 按需 API 行为备忘 | `skill/SKILL.md` + `skill/references/{schematic-playbook,pcb-playbook,autoroute-spec,checklists,lceda-api-notes}.md` |
 | MCP 侧车（drive.* / lceda.* / qa.* / kb.* / spec.card） | `wishboard/mcp_server.py` |
 | 旁观驾驶舱（本地网页 + SSE） | `wishboard/dashboard.py` |
 | CLI 入口 | `wishboard/cli.py` |
