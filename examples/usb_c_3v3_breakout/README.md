@@ -1,6 +1,6 @@
 # usb_c_3v3_breakout：USB-C 5V → 3.3V 小系统验证板
 
-第二块端到端验证板（`examples/usb_c_3v3_breakout/board_ir.json`）：用于验证 **外部 IR**、多电源域（`VBUS_5V` / `VOUT_3V3` / `GND`）、显式 NC、连接器外壳接地、A4 原理图观感、确定性布局与官方自动布线限界。
+第二块端到端验证板（`examples/usb_c_3v3_breakout/board_ir.json`）：用于验证 **外部 IR**、多电源域（`VBUS_5V` / `VOUT_3V3` / `GND`）、显式 NC、连接器外壳接地、A4 原理图分块布局与观感、连接器朝向、确定性布局与官方自动布线限界。
 
 > 本目录只提交可复用的 IR、生成脚本与后处理脚本；Gerber/BOM/截图等生成物按仓库约定不入库，运行后落在本次 run 的 `artifacts/`。
 
@@ -8,7 +8,9 @@
 
 - 电源：USB-C 16P 受电口 `J1`（`C165948`，`TYPE-C-31-M-12`）→ 双 CC 5.1k 下拉识别 → `C1 10uF + C2 100nF` 输入滤波 → `U1 XC6206P332MR-G`（`C5446`，SOT-23-3，200mA 3.3V LDO）→ `C3 10uF + C4 100nF` 输出滤波 → `3V3`。
 - 指示/交互：`R3 1k` + `D1` 红色 LED（`KT-0603R`）；`R4 10k` 上拉 + `SW1` 6×6 轻触开关；`J2` 1×3P 2.54mm 排针（`3V3 / GND / BTN`）。
-- 板框：1500×1000 mil；13 个器件、7 个网络；简单测试板按真实人画图习惯**不分块**、不堆额外网络标签。
+- 板框：1500×1000 mil；13 个器件、7 个网络。
+- 原理图：A4 图框 + 标题栏，按功能分 **3 块**（`schematic.blocks`）——① USB-C 5V 输入与 CC 识别（J1/R1/R2）；② 3.3V LDO 稳压与输出滤波（C1/C2/U1/C3/C4）；③ 指示灯 / 按键 / 排针（R3/D1/R4/SW1/J2）。块框包住全部符号、电源符号文字和位号，标题/注释不压线；不再是简单测试板的“不分块自然排布”。
+- PCB 朝向：`J1` 放在板子上边，`placement.rotation=180`，USB-C 开口朝板上边/板外，焊盘行朝板内（`y≈-262.4mil`），R1/R2 紧邻焊盘行放在 `y=-380mil`；`J2` 在右上边，按键/LED 在板内可操作区。
 - `J1` 四个外壳/EH 脚（`J1-1..4`）接 `GND`（真实工程规范）；未用的 6 个 USB-C 信号脚与 `SW1-2/3` 共 8 个脚显式标 NC（`no_connects`）。
 
 | 位号 | 立创料号 | 库内名称 | 参数/作用 |
@@ -39,10 +41,10 @@ wishboard run start --title "USB-C 5V 转 3.3V 小系统验证板" `
 wishboard lceda init --name WishBoard
 wishboard lceda build --ir examples\usb_c_3v3_breakout\board_ir.json
 
-# 第 1 次自动布线：候选生成；USB-C 本体/槽孔处会被 DRC 抓到 partial
+# 第 1 次自动布线：候选生成；会漏连 USB-C 个别同网络焊盘，判 partial
 wishboard lceda autoroute --mode keep --timeout 180
 
-# 人工后处理：VBUS 绕行连接器 + GND SW1 支路改底层绕行 + 丝印位号/人机标识
+# 人工后处理：补齐 J1-B4A9 VBUS（底层绕行）+ 右侧外壳 GND 成组连接 + SW1 GND 改底层绕行 + 丝印位号/人机标识
 .venv\Scripts\python.exe examples\usb_c_3v3_breakout\postroute_polish.py runs\usb_c_3v3_breakout
 
 # 再跑一次 keep 自动布线刷新量测与 pass 状态，再取证/导出/关会话
@@ -54,21 +56,22 @@ wishboard lceda close
 
 `board_ir.json` 可由同目录 `gen_board_ir.py` 重新生成（生成结果与仓库内文件一致）。`postroute_polish.py` 是可读的 live-session 后处理脚本，可重复运行（按线网/坐标/文本去重，不会重复加线或加字）；如几何改动，需要同步更新其中的坐标。
 
-## 实测结果（4.1.128，2026-12-22）
+## 实测结果（4.1.128，2026-12-22，全新隔离 home15）
 
 | 阶段 | 结果 |
 |---|---|
-| `build` | 13 器件 / 7 网络；全引脚去向校验通过；ERC `0 errors / 0 warnings`；原理图↔PCB 网表 `7↔7`、`0 mismatch`；焊盘网络核对通过 |
-| 第 1 次 `autoroute --mode keep`（ULTRA_FAST） | `partial`：1627ms、飞线 29→0，但 **DRC 1 error**——`VBUS_5V` 顶层 24mil 竖线从 `J1` 焊盘 `B4A9` 向下穿过 USB-C 本体并擦到机械槽孔区域（`Slot Region`，违规点约 `(378.42, -117.54)`，clearance≈1.18mil）。自动布线器不识别连接器本体/槽孔禁布 |
-| 人工后处理 | 把 VBUS 改到底层绕过连接器；删除穿过 `SW1` 开关中心的顶层 GND 斜线，改到底层沿开关外侧回 `C4` GND 过孔；位号移到焊盘/轮廓外并转正，补 `3V3/GND/BTN/LED/+ /KEY/D1/板名` 丝印 |
-| 第 2 次 `autoroute --mode keep`（保留手工铜） | **`pass`**：804ms、飞线 0、7/7 网络有长度、过孔 7、导线 128、总长 6853.6mil、线宽 10–24mil、`checkDetailed` DRC `passed`（0 错、非 incomplete） |
+| `build` | 13 器件 / 7 网络；全引脚去向校验通过；ERC `0 errors / 0 warnings`；原理图↔PCB 网表 `7↔7`、`0 mismatch`；焊盘网络核对通过；原理图 3 个功能块 + A4 图框/标题栏 |
+| 第 1 次 `autoroute --mode keep`（ULTRA_FAST） | **`partial`**：作业 1625ms、飞线 29→2（`GND` / `VBUS_5V` 各 1 条）、`tracks=119`、过孔 5、总长 5409.78mil；DRC 4 个 `No Connection`（2 对飞线端点）。漏连：① `J1` 的左端 VBUS 焊盘 `B4A9`（185.5,-262.4）孤立；② 右侧外壳脚 `J1-3/4` + `A1B12` GND 簇孤立于主 GND。其余 5 网已布通、无间距违规 |
+| 人工后处理 | ① VBUS 从 `B4A9` 顶层短桩下到底层过孔，底层绕到主干上的过孔（`y=-520`，避开 R1/R2 位号）；② 右侧 USB-C 外壳 GND 簇用底层走线沿连接器上围周长绕回左侧外壳脚 `J1-1`（避开 `Slot Region` 与 VBUS 交叉）；③ 删除从 `SW1` 开关中心穿过的顶层 GND 斜线/残段，改底层绕到既有 GND 过孔；④ 位号移到焊盘/轮廓外，隐藏 `rotation=180` 的 `D1`、`J1` 倒置属性并叠加正立丝印字符串，补 `3V3/GND/BTN/LED/+ /KEY/板名` 丝印 |
+| 第 2 次 `autoroute --mode keep`（保留手工铜） | **`pass`**：805ms、飞线 0、7/7 网络有长度、过孔 7、导线 130、总长 7332.59mil、线宽 10–24mil、`checkDetailed` DRC `passed`（0 错、非 incomplete） |
 | D3 取证 | ERC `0/0`，DRC `passed` 0，网表 `7↔7`、`0 mismatch` |
-| `export` | 8 个文件：`gerber.zip`、`bom.csv`、`pick_and_place.csv`、`pcb_netlist.net`、`pcb_doc.pdf`、`pcb.png`、`schematic.png`、`bom_summary.json` |
+| `export` | 导出 8 个制造/文档/渲染文件：`gerber.zip`、`bom.csv`、`pick_and_place.csv`、`pcb_netlist.net`、`pcb_doc.pdf`、`pcb.png`、`schematic.png`、`bom_summary.json` |
 
-## 这次实测踩到的自动布线 / API 限界
+## 这次实测踩到的布局 / 自动布线 / API 限界
 
-1. **自动布线不认连接器占地**：会从 USB-C 焊盘直线穿过本体、擦碰机械槽孔；`PCB_Drc.checkDetailed` 能抓到（判 `partial`），必须人工改线后重跑 `mode=keep` 刷新量测。
-2. **DRC 抓不到所有机械/观感问题**：`SW1` 开关中心没有铜/禁布对象，自动布线的顶层 GND 斜线从开关体内穿过时 DRC 仍为 0 错，只有放大看渲染图才能发现；这类问题要按 `autoroute-spec.md` 的视觉自检清单人工改线。
-3. **旋转 180° 的 LED 位号**：`D1` 器件 `rotation=180` 时，实测 4.1.128 里 `Designator` 属性即使 `rotation` 设为 `0` 或 `180`、回读正常，渲染仍是倒置；当前做法是隐藏该属性并在下方用 `pcb_PrimitiveString.create` 画正立的 `D1` 丝印文字。后续可把该能力收敛进驱动/IR。
-4. **图纸模板默认位号**：A4 图纸模板放置后会占用 `U1`，与真实 LDO `U1` 冲突（`DUPLICATE_DESIGNATOR`）；驱动已在放置后先 `sch_SourcePrimitiveComponent.update(... designator:'SHEET')` 改名再隐藏，并有回归测试。
-5. **USB-C 16P 剩余 6 个 NC 红叉密集**：`TYPE-C-31-M-12` 符号引脚间距固定，6 个信号 NC 红叉与引脚号部分重叠，属符号观感限界；为保留正品系统库器件不做替换。
+1. **连接器朝向要先按坐标核实**：`TYPE-C-31-M-12` 在 `J1` 默认 `rotation=0` 时，本体从焊盘行向板内延伸、开口朝板内；改为 `rotation=180` 后开口朝板上边/板外（轮廓略探出板边≈7mil）。改朝向后焊盘行翻到 `y=-262.4`，电源/CC 走线几何也随之变化，必须用导出 `pcb.png` 目视确认，不能只看封装原点。
+2. **自动布线不认连接器槽孔、也不保证多焊盘连接器全部连通**：本次 `J1` 同网络的 2 个 VBUS 焊盘 + 4 个外壳 GND 脚，`ULTRA_FAST` 只连了部分，留 2 条飞线导致 `partial`；且 `Slot Region` 会挡住底层直穿连接器的补线（违规 clearance≈1.18mil），需绕连接器上围/外侧。补线后重跑 `mode=keep` 才能刷新量测为 `pass`。
+3. **DRC 抓不到所有机械/观感问题**：`SW1` 开关中心没有铜/禁布对象，自动布线的顶层 GND 斜线从开关体内穿过时 DRC 仍为 0 错，只有放大看渲染图才能发现；这类问题要按 `autoroute-spec.md` 的视觉自检清单人工改线。
+4. **旋转 180° 的位号渲染**：实测 4.1.128 中 `rotation=180` 的器件（`D1`、以及转正后的 `J1`）其 `Designator` 属性即使 `rotation` 设为 `0` 或 `180`、回读正常，渲染仍是倒置；当前做法是隐藏该属性并用 `pcb_PrimitiveString.create` 叠加正立的 `D1` / `J1` 丝印文字。后续可把该能力收敛进驱动/IR。
+5. **图纸模板默认位号**：A4 图纸模板放置后会占用 `U1`，与真实 LDO `U1` 冲突（`DUPLICATE_DESIGNATOR`）；驱动已在放置后先 `sch_SourcePrimitiveComponent.update(... designator:'SHEET')` 改名再隐藏，并有回归测试。
+6. **USB-C 16P 剩余 6 个 NC 红叉密集**：`TYPE-C-31-M-12` 符号引脚间距固定，6 个信号 NC 红叉与引脚号部分重叠，属符号观感限界；为保留正品系统库器件不做替换。

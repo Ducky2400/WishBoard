@@ -11,60 +11,60 @@ comp_specs = [
     dict(key="J1", supplier="C165948", lib="TYPE-C-31-M-12",
          role="USB-C 16P 5V 输入（CC 5.1k 受电识别）",
          sch=dict(x=285, y=520, rotation=0),
-         attr_positions={"Designator": {"x": 283, "y": 612}, "Name": {"x": 283, "y": 432}},
-         pcb=dict(x=280, y=-165, rotation=0)),
+         attr_positions={"Designator": {"x": 283, "y": 612}, "Name": {"x": 245, "y": 400}},
+         pcb=dict(x=280, y=-165, rotation=180)),
     dict(key="R1", supplier="C23186", lib="0603WAF5101T5E",
          role="CC1 5.1k 下拉（0603）",
-         sch=dict(x=135, y=545, rotation=0),
-         pcb=dict(x=231, y=-430, rotation=90)),
+         sch=dict(x=120, y=545, rotation=0),
+         pcb=dict(x=231, y=-380, rotation=90)),
     dict(key="R2", supplier="C23186", lib="0603WAF5101T5E",
          role="CC2 5.1k 下拉（0603）",
-         sch=dict(x=135, y=485, rotation=0),
-         attr_positions={"Designator": {"x": 135, "y": 503}, "Name": {"x": 100, "y": 460}},
-         pcb=dict(x=349, y=-430, rotation=90)),
+         sch=dict(x=120, y=485, rotation=0),
+         attr_positions={"Designator": {"x": 120, "y": 503}, "Name": {"x": 85, "y": 460}},
+         pcb=dict(x=349, y=-380, rotation=90)),
     dict(key="C1", supplier="C15850", lib="CL21A106KAYNNNE_C15850",
          role="VBUS 输入滤波 10uF 0805",
-         sch=dict(x=360, y=560, rotation=270),
+         sch=dict(x=465, y=560, rotation=270),
          pcb=dict(x=580, y=-490, rotation=270)),
     dict(key="C2", supplier="C86004", lib="GRM188R11C104KA01D",
          role="VBUS 输入高频滤波 100nF 0603",
-         sch=dict(x=425, y=560, rotation=270),
+         sch=dict(x=525, y=560, rotation=270),
          pcb=dict(x=670, y=-490, rotation=270)),
     dict(key="U1", supplier="C5446", lib="XC6206P332MR-G_C5446",
          role="3.3V LDO 200mA（SOT-23-3）",
-         sch=dict(x=560, y=560, rotation=0),
-         attr_positions={"Name": {"x": 560, "y": 508}},
+         sch=dict(x=645, y=560, rotation=0),
+         attr_positions={"Name": {"x": 645, "y": 508}},
          pcb=dict(x=700, y=-400, rotation=0)),
     dict(key="C3", supplier="C15850", lib="CL21A106KAYNNNE_C15850",
          role="3.3V 输出滤波 10uF 0805",
-         sch=dict(x=700, y=560, rotation=270),
+         sch=dict(x=745, y=560, rotation=270),
          pcb=dict(x=850, y=-490, rotation=270)),
     dict(key="C4", supplier="C86004", lib="GRM188R11C104KA01D",
          role="3.3V 输出高频滤波 100nF 0603",
-         sch=dict(x=765, y=560, rotation=270),
+         sch=dict(x=805, y=560, rotation=270),
          pcb=dict(x=940, y=-490, rotation=270)),
     dict(key="R3", supplier="C21190", lib="0603WAF1001T5E",
          role="LED 限流 1k 0603",
-         sch=dict(x=890, y=660, rotation=0),
+         sch=dict(x=980, y=660, rotation=0),
          pcb=dict(x=1000, y=-300, rotation=0)),
     dict(key="D1", supplier="C2286", lib="KT-0603R",
          role="红色 LED 0603（A→K）",
-         sch=dict(x=970, y=660, rotation=180),
-         attr_positions={"Designator": {"x": 970, "y": 685}, "Name": {"x": 965, "y": 615}},
+         sch=dict(x=1050, y=660, rotation=180),
+         attr_positions={"Designator": {"x": 1050, "y": 685}, "Name": {"x": 1050, "y": 615}},
          pcb=dict(x=1115, y=-300, rotation=180)),
     dict(key="R4", supplier="C25804", lib="0603WAF1002T5E",
          role="按键上拉 10k 0603",
-         sch=dict(x=920, y=520, rotation=270),
+         sch=dict(x=950, y=520, rotation=270),
          pcb=dict(x=930, y=-625, rotation=270)),
     dict(key="SW1", supplier="C10850", lib="6x6x7塑料头轻触开关",
          role="6x6 轻触按键（1/4 对角使用）",
-         sch=dict(x=910, y=450, rotation=270),
-         attr_positions={"Designator": {"x": 850, "y": 460}, "Name": {"x": 805, "y": 350}},
+         sch=dict(x=940, y=450, rotation=270),
+         attr_positions={"Designator": {"x": 920, "y": 495}, "Name": {"x": 970, "y": 380}},
          pcb=dict(x=1060, y=-800, rotation=0)),
     dict(key="J2", supplier="C124376", lib="B-2100S03P-A110",
          role="1x3P 2.54mm 排针：3V3 / GND / BTN",
-         sch=dict(x=1020, y=450, rotation=0),
-         attr_positions={"Designator": {"x": 1025, "y": 475}, "Name": {"x": 990, "y": 390}},
+         sch=dict(x=1070, y=470, rotation=0),
+         attr_positions={"Designator": {"x": 1075, "y": 495}, "Name": {"x": 1040, "y": 405}},
          pcb=dict(x=1290, y=-100, rotation=0)),
 ]
 
@@ -84,15 +84,17 @@ for c in comp_specs:
     components.append(item)
 
 # Component pin geometry (EDA schematic units)
-# J1 rot0 anchor (260,520): signal pins x=225, y=465..575; EH pins x=295, y=465..495
-# R1/R2 rot0 anchor x=135: pin1 x=115, pin2 x=155, y=545/485
-# C1/C2/C3/C4 rot270: pin1 top y=580, pin2 bottom y=540
-# U1 rot0 anchor (560,560): pin3 VIN (520,560), pin2 VOUT (600,580), pin1 GND (600,540)
-# R3 rot0 anchor (890,660): pin1 (870,660), pin2 (910,660)
-# D1 rot180 anchor (970,660): pin1 A (950,660), pin2 K (990,660)
-# R4 rot270 anchor (920,520): pin1 top (920,540), pin2 bottom (920,500)
-# SW1 rot270 anchor (910,450): pin1 (920,470), pin2 (920,430), pin3 (900,470), pin4 (900,430)
-# J2 rot0 anchor (1020,450): pin1 (1000,460), pin2 (1000,450), pin3 (1000,440)
+# J1 rot0 anchor (285,520): signal pins x=250, y=465..575; EH pins x=320, y=465..495
+# R1/R2 rot0 anchor x=120: pin1 x=100, pin2 x=140, y=545/485
+# C1/C2/C3/C4 rot270 anchors x=465/525/745/805: pin1 top y=580, pin2 bottom y=540
+# U1 rot0 anchor (645,560): pin3 VIN (605,560), pin2 VOUT (685,580), pin1 GND (685,540)
+# R3 rot0 anchor (980,660): pin1 (960,660), pin2 (1000,660)
+# D1 rot180 anchor (1050,660): pin1 A (1030,660), pin2 K (1070,660)
+# R4 rot270 anchor (950,520): pin1 top (950,540), pin2 bottom (950,500)
+# SW1 rot270 anchor (940,450): pin1 (950,470), pin2 (950,430), pin3 (930,470), pin4 (930,430)
+# J2 rot0 anchor (1070,470): pin1 (1050,480), pin2 (1050,470), pin3 (1050,460)
+# PCB: J1 anchor (280,-165) rotation=180 => 开口朝板上边/板外，焊盘行朝板内 y=-262.4，
+#      外壳槽孔 y=-67.6/-232.2，R1/R2 紧邻焊盘行放在 y=-380。
 
 nets = {
     "VBUS_5V": ["J1-A4B9", "J1-B4A9", "C1-1", "C2-1", "U1-3"],
@@ -109,46 +111,45 @@ nets = {
 }
 
 wires = [
-    # J1 top/bottom GND pins: short horizontal stubs to flags
+    # J1 顶部/底部 GND 引脚：短横线接就地 GND 符号
     {"points": [[250, 575], [190, 575]]},
     {"points": [[250, 465], [190, 465]]},
-    # J1 VBUS pins: top left to 5V, bottom left to downward-pointing 5V symbol
+    # J1 VBUS：左接 5V 符号
     {"points": [[250, 565], [150, 565]]},
     {"points": [[250, 475], [150, 475]]},
-    # CC2: J1-B5 -> R2 pin2; R2 pin1 -> upward GND symbol
-    {"net": "USB_CC2", "points": [[250, 485], [155, 485]]},
-    {"points": [[115, 485], [85, 485]]},
-    # CC1: J1-A5 -> R1 pin2; R1 pin1 -> upward GND symbol
-    {"net": "USB_CC1", "points": [[250, 545], [155, 545]]},
-    {"points": [[115, 545], [85, 545]]},
-    # Input caps
-    {"points": [[360, 580], [360, 610]]},
-    {"points": [[360, 540], [360, 510]]},
-    {"points": [[425, 580], [425, 610]]},
-    {"points": [[425, 540], [425, 510]]},
-    # LDO
-    {"points": [[520, 560], [485, 560]]},
-    {"points": [[600, 580], [635, 580]]},
-    {"points": [[600, 540], [635, 540]]},
-    # Output caps
-    {"points": [[700, 580], [700, 610]]},
-    {"points": [[700, 540], [700, 510]]},
-    {"points": [[765, 580], [765, 610]]},
-    {"points": [[765, 540], [765, 510]]},
-    # LED branch
-    {"points": [[840, 660], [870, 660]]},
-    {"net": "LED_A", "points": [[910, 660], [950, 660]]},
-    {"points": [[990, 660], [1030, 660]]},
-    # Button branch: R4 pin1 -> 3V3; R4 pin2 -> SW1-1 -> J2-3 in one wired net
-    {"points": [[920, 540], [920, 575]]},
-    # SW1-4 GND hook
-    {"points": [[900, 430], [870, 430], [870, 405]]},
-    # J1 shield pins (1..4) tied to GND
+    # CC2: J1-B5 -> R2 pin2；R2 pin1 -> 左侧 GND
+    {"net": "USB_CC2", "points": [[250, 485], [140, 485]]},
+    {"points": [[100, 485], [70, 485]]},
+    # CC1: J1-A5 -> R1 pin2；R1 pin1 -> 左侧 GND
+    {"net": "USB_CC1", "points": [[250, 545], [140, 545]]},
+    {"points": [[100, 545], [70, 545]]},
+    # 输入滤波 C1/C2
+    {"points": [[465, 580], [465, 610]]},
+    {"points": [[465, 540], [465, 510]]},
+    {"points": [[525, 580], [525, 610]]},
+    {"points": [[525, 540], [525, 510]]},
+    # LDO U1（Vin pin3 左，Vout pin2 右上，GND pin1 右下）
+    {"points": [[605, 560], [570, 560]]},
+    {"points": [[685, 580], [720, 580]]},
+    {"points": [[685, 540], [720, 540]]},
+    # 输出滤波 C3/C4
+    {"points": [[745, 580], [745, 610]]},
+    {"points": [[745, 540], [745, 510]]},
+    {"points": [[805, 580], [805, 610]]},
+    {"points": [[805, 540], [805, 510]]},
+    # LED 支路
+    {"points": [[960, 660], [930, 660]]},
+    {"net": "LED_A", "points": [[1000, 660], [1030, 660]]},
+    {"points": [[1070, 660], [1110, 660]]},
+    # 按键支路：R4 pin1 -> 3V3；R4 pin2 -> SW1-1 -> J2-3 (BTN)
+    {"points": [[950, 540], [950, 575]]},
+    {"points": [[930, 430], [920, 430], [920, 405]]},
+    # J1 外壳/EH 引脚 1..4 接 GND
     {"net": "GND", "points": [[320, 495], [320, 485], [320, 475], [320, 465], [320, 430]]},
-    # J2 header
-    {"points": [[1000, 460], [1000, 485]]},
-    {"points": [[1000, 450], [960, 450]]},
-    {"net": "BTN", "points": [[920, 500], [920, 470], [940, 470], [940, 440], [1000, 440]]},
+    # J2 排针
+    {"points": [[1050, 480], [1050, 510]]},
+    {"points": [[1050, 470], [1020, 470]]},
+    {"net": "BTN", "points": [[950, 500], [950, 470], [975, 470], [975, 460], [1050, 460]]},
 ]
 
 power_flags = [
@@ -158,32 +159,32 @@ power_flags = [
     {"kind": "power", "net": "VBUS_5V", "x": 150, "y": 565, "rotation": 0},
     {"kind": "power", "net": "VBUS_5V", "x": 150, "y": 475, "rotation": 180},
     {"kind": "ground", "net": "GND", "x": 320, "y": 430, "rotation": 0},
-    # CC resistors
-    {"kind": "ground", "net": "GND", "x": 85, "y": 485, "rotation": 180},
-    {"kind": "ground", "net": "GND", "x": 85, "y": 545, "rotation": 180},
-    # input caps
-    {"kind": "power", "net": "VBUS_5V", "x": 360, "y": 610, "rotation": 0},
-    {"kind": "ground", "net": "GND", "x": 360, "y": 510, "rotation": 0},
-    {"kind": "power", "net": "VBUS_5V", "x": 425, "y": 610, "rotation": 0},
-    {"kind": "ground", "net": "GND", "x": 425, "y": 510, "rotation": 0},
+    # CC 下拉
+    {"kind": "ground", "net": "GND", "x": 70, "y": 485, "rotation": 180},
+    {"kind": "ground", "net": "GND", "x": 70, "y": 545, "rotation": 180},
+    # 输入滤波
+    {"kind": "power", "net": "VBUS_5V", "x": 465, "y": 610, "rotation": 0},
+    {"kind": "ground", "net": "GND", "x": 465, "y": 510, "rotation": 0},
+    {"kind": "power", "net": "VBUS_5V", "x": 525, "y": 610, "rotation": 0},
+    {"kind": "ground", "net": "GND", "x": 525, "y": 510, "rotation": 0},
     # LDO
-    {"kind": "power", "net": "VBUS_5V", "x": 485, "y": 560, "rotation": 0},
-    {"kind": "power", "net": "VOUT_3V3", "x": 635, "y": 580, "rotation": 0},
-    {"kind": "ground", "net": "GND", "x": 635, "y": 540, "rotation": 0},
-    # output caps
-    {"kind": "power", "net": "VOUT_3V3", "x": 700, "y": 610, "rotation": 0},
-    {"kind": "ground", "net": "GND", "x": 700, "y": 510, "rotation": 0},
-    {"kind": "power", "net": "VOUT_3V3", "x": 765, "y": 610, "rotation": 0},
-    {"kind": "ground", "net": "GND", "x": 765, "y": 510, "rotation": 0},
-    # LED branch
-    {"kind": "power", "net": "VOUT_3V3", "x": 840, "y": 660, "rotation": 0},
-    {"kind": "ground", "net": "GND", "x": 1030, "y": 660, "rotation": 0},
-    # Button
-    {"kind": "power", "net": "VOUT_3V3", "x": 920, "y": 575, "rotation": 0},
-    {"kind": "ground", "net": "GND", "x": 870, "y": 405, "rotation": 0},
-    # Header
-    {"kind": "power", "net": "VOUT_3V3", "x": 1000, "y": 485, "rotation": 0},
-    {"kind": "ground", "net": "GND", "x": 960, "y": 450, "rotation": 180},
+    {"kind": "power", "net": "VBUS_5V", "x": 570, "y": 560, "rotation": 0},
+    {"kind": "power", "net": "VOUT_3V3", "x": 720, "y": 580, "rotation": 0},
+    {"kind": "ground", "net": "GND", "x": 720, "y": 540, "rotation": 0},
+    # 输出滤波
+    {"kind": "power", "net": "VOUT_3V3", "x": 745, "y": 610, "rotation": 0},
+    {"kind": "ground", "net": "GND", "x": 745, "y": 510, "rotation": 0},
+    {"kind": "power", "net": "VOUT_3V3", "x": 805, "y": 610, "rotation": 0},
+    {"kind": "ground", "net": "GND", "x": 805, "y": 510, "rotation": 0},
+    # LED
+    {"kind": "power", "net": "VOUT_3V3", "x": 930, "y": 660, "rotation": 0},
+    {"kind": "ground", "net": "GND", "x": 1110, "y": 660, "rotation": 0},
+    # 按键
+    {"kind": "power", "net": "VOUT_3V3", "x": 950, "y": 575, "rotation": 0},
+    {"kind": "ground", "net": "GND", "x": 920, "y": 405, "rotation": 0},
+    # 排针
+    {"kind": "power", "net": "VOUT_3V3", "x": 1050, "y": 510, "rotation": 0},
+    {"kind": "ground", "net": "GND", "x": 1020, "y": 470, "rotation": 180},
 ]
 
 no_connects = [
@@ -212,17 +213,17 @@ ir = {
                 "Version": {"showTitle": False, "showValue": False, "value": "V1.0"},
             },
         },
-        "blocks": [],
+        "blocks": [
+            {"x": 30, "y": 330, "width": 370, "height": 420,
+             "title": "USB-C 5V 输入与 CC 识别", "title_x": 45, "title_y": 734, "title_size": 22},
+            {"x": 415, "y": 330, "width": 465, "height": 420,
+             "title": "3.3V LDO 稳压与输出滤波", "title_x": 430, "title_y": 734, "title_size": 22},
+            {"x": 895, "y": 330, "width": 245, "height": 420,
+             "title": "指示灯 / 按键 / 排针", "title_x": 910, "title_y": 734, "title_size": 22},
+        ],
         "texts": [
-            {"text": "USB-C 5V 输入", "x": 235, "y": 660},
-            {"text": "CC 5.1k×2", "x": 45, "y": 605},
-            {"text": "输入滤波 10uF + 100nF", "x": 310, "y": 670},
-            {"text": "3.3V LDO（XC6206，200mA）", "x": 460, "y": 675},
-            {"text": "输出滤波 10uF + 100nF", "x": 650, "y": 670},
-            {"text": "3.3V 指示灯（1kΩ 限流）", "x": 830, "y": 715},
-            {"text": "按键上拉", "x": 805, "y": 595},
-            {"text": "轻触开关", "x": 805, "y": 575},
-            {"text": "3P 排针 3V3/GND/BTN", "x": 960, "y": 350},
+            {"text": "仅受电，无 D+/D-；CC1/CC2 各 5.1kΩ", "x": 45, "y": 692},
+            {"text": "XC6206P332MR-G：3.3V / 200mA；10µF + 100nF", "x": 430, "y": 692},
         ],
         "no_connects": no_connects,
         "wires": wires,
