@@ -116,7 +116,7 @@
       "edge": "front",
       "keepout_mm": 2.0,
       "size_mm": [9.0, 7.5],
-      "provenance": {"type": "self", "ref": "示范板 examples/usb_c_3v3_breakout：J1 贴板上边、placement.rotation=180 使开口朝板上边/板外、R1/R2 紧邻焊盘行（y=-380mil）；首轮自动布线漏连 B4A9 VBUS 与右侧外壳 GND 簇判 partial，人工底层绕行/外壳周界接地后二次 keep autoroute pass（805ms、飞线 0、DRC 0）"},
+      "provenance": {"type": "self", "ref": "示范板 examples/usb_c_3v3_breakout（板框 1500×1050mil）：J1 贴板上边、placement.rotation=180 使开口朝板上边/板外，本体 world y≈-253.8..+35.55mil 完整包进板框（上边 y=+50mil，前端距板边 14.45mil），R1/R2 紧邻焊盘行（y=-380mil）；首轮自动布线漏连 B4A9 VBUS 与右侧外壳 GND 簇判 partial，人工底层绕行/外壳周界接地后二次 keep autoroute pass（804ms、飞线 0、DRC 0）"},
       "verification": "L1"
     },
     {

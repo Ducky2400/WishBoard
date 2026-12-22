@@ -80,7 +80,7 @@ wishboard qa export
 
 ### 可复现示范：`usb_c_3v3_breakout`
 
-第二块端到端验证板已沉淀在 [`examples/usb_c_3v3_breakout/`](examples/usb_c_3v3_breakout/README.md)：USB-C 16P 5V → 双 CC 5.1k → XC6206 3.3V → 10uF/100nF 滤波 → LED + 上拉按键 + 3V3/GND/BTN 排针（13 器件 / 7 网络，1500×1000mil）。原理图按功能分 3 块（输入与 CC / LDO 与滤波 / 指示·按键·排针）；PCB 上 USB-C 座旋转 180° 使开口朝板上边/板外。目录含 `board_ir.json`、`gen_board_ir.py`、`postroute_polish.py` 与实测记录：ERC 0/0、网表 7↔7 0 不符；首次自动布线漏连 USB-C 个别同网络焊盘并判 `partial`，人工补底层绕行/外壳地环/开关 GND 绕行后重跑 `pass`（805ms、飞线 0、DRC 0）；同时记录了“DRC 抓不到开关中心走线”“旋转 180° 器件的 J1/D1 位号倒置”等 4.1.128 实测限界与处理方式。
+第二块端到端验证板已沉淀在 [`examples/usb_c_3v3_breakout/`](examples/usb_c_3v3_breakout/README.md)：USB-C 16P 5V → 双 CC 5.1k → XC6206 3.3V → 10uF/100nF 滤波 → LED + 上拉按键 + 3V3/GND/BTN 排针（13 器件 / 7 网络，1500×1050mil）。原理图按功能分 3 块（输入与 CC / LDO 与滤波 / 指示·按键·排针）；PCB 上 USB-C 座旋转 180° 使开口朝板上边/板外，板框上边 `y=+50mil` 完整包住连接器本体（前端距板边约 14.45mil，不再出板）。目录含 `board_ir.json`、`gen_board_ir.py`、`postroute_polish.py` 与实测记录：ERC 0/0、网表 7↔7 0 不符；首次自动布线漏连 USB-C 个别同网络焊盘并判 `partial`，人工补底层绕行/外壳地环/开关 GND 绕行后重跑 `pass`（804ms、飞线 0、DRC 0）；同时记录了“DRC 抓不到开关中心走线”“旋转 180° 器件的 J1/D1 位号倒置”等 4.1.128 实测限界与处理方式。
 
 ### 作为 MCP 侧车接入宿主
 
