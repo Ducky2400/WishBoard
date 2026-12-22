@@ -1110,6 +1110,7 @@ try {
   const o = IR.board.outline_mil;
   let poly;
   let polyPoints = null;
+  let outlinePath = null;
   if (Array.isArray(o.points) && o.points.length >= 3) {
     polyPoints = o.points.slice();
     if (polyPoints.length > 3 && polyPoints[0][0] === polyPoints[polyPoints.length - 1][0] && polyPoints[0][1] === polyPoints[polyPoints.length - 1][1]) {
@@ -1121,6 +1122,7 @@ try {
       if (i === 0) path.push('L');
     }
     path.push(polyPoints[0][0], polyPoints[0][1]);
+    outlinePath = path;
     poly = eda.pcb_MathPolygon.createPolygon(path);
   } else {
     const radius = typeof o.radius === 'number' ? o.radius : 0;
@@ -1166,12 +1168,62 @@ try {
     });
   }
   await sleep(600);
+
+  // 可选板级收尾：非金属化安装孔 + GND/电源覆铜（与设计规则/DRC 联动，创建后统一重建铜区）
+  const boardCfg = IR.board || {};
+  const makePoly = (inset) => {
+    const d = typeof inset === 'number' ? inset : 0;
+    if (Array.isArray(o.points) && o.points.length >= 3) {
+      if (d > 0) throw new Error('多边形板框暂不支持 copper_pours.inset>0（请写 0 或改用圆角矩形）');
+      return eda.pcb_MathPolygon.createPolygon(outlinePath);
+    }
+    const r = Math.max(0, (typeof o.radius === 'number' ? o.radius : 0) - d);
+    return eda.pcb_MathPolygon.createPolygon(['R', o.x + d, o.y - d, o.width - 2 * d, o.height - 2 * d, 0, r]);
+  };
+  const holesOut = [];
+  for (const [i, h] of ((boardCfg.mounting_holes) || []).entries()) {
+    const pad = await eda.pcb_PrimitivePad.create(
+      12, ' ', h.x, h.y, 0,
+      ['ELLIPSE', h.diameter, h.diameter], '', ['ROUND', h.diameter],
+      0, 0, 0, !!h.plated, 0
+    );
+    holesOut.push({
+      id: pad && pad.getState_PrimitiveId ? pad.getState_PrimitiveId() : null,
+      x: h.x, y: h.y, diameter: h.diameter, plated: !!h.plated,
+    });
+  }
+  const poursOut = [];
+  for (const [i, p] of ((boardCfg.copper_pours) || []).entries()) {
+    const pPoly = makePoly(p.inset || 0);
+    const pour = await eda.pcb_PrimitivePour.create(
+      p.net, p.layer, pPoly, p.fill || 'solid', !!p.preserve_silos,
+      p.name || (p.net + '_' + p.layer), p.priority ?? 0, p.line_width || 10, false
+    );
+    poursOut.push({
+      id: pour && pour.getState_PrimitiveId ? pour.getState_PrimitiveId() : null,
+      net: pour && pour.getState_Net ? pour.getState_Net() : p.net,
+      layer: pour && pour.getState_Layer ? pour.getState_Layer() : p.layer,
+      name: pour && pour.getState_PourName ? pour.getState_PourName() : (p.name || ''),
+      priority: pour && pour.getState_PourPriority ? pour.getState_PourPriority() : (p.priority ?? 0),
+    });
+  }
+  let pouredCount = 0;
+  if (poursOut.length) {
+    await sleep(250);
+    const poured = await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
+    pouredCount = Array.isArray(poured) ? poured.length : 0;
+    await sleep(600);
+  }
+
   return {
     ok: true,
     pcb: { name: target.name, uuid: target.uuid, tabId },
     imported: true,
     outline: { primitiveId: outline.getState_PrimitiveId(), layer: outlineLayer, ...outlineInfo },
     placed,
+    mounting_holes: holesOut,
+    pours: poursOut,
+    poured_count: pouredCount,
   };
 } catch (e) {
   return { ok: false, error: String(e) };

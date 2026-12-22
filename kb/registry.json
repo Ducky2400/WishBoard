@@ -8,11 +8,26 @@
       "kind": "functional",
       "category": "power",
       "summary": "Type-C 受电口 + CC 下拉电阻 + 输入滤波与保护，输出 5V 母线。",
-      "ports": ["VBUS_5V", "GND"],
-      "params": {"connector": ["16pin_power_only"], "cc_resistor": ["5.1k_dual"]},
-      "constraints": ["仅受电，不含 USB 数据；如需数据需换带 D+/D- 的 16P 全功能口"],
+      "ports": [
+        "VBUS_5V",
+        "GND"
+      ],
+      "params": {
+        "connector": [
+          "16pin_power_only"
+        ],
+        "cc_resistor": [
+          "5.1k_dual"
+        ]
+      },
+      "constraints": [
+        "仅受电，不含 USB 数据；如需数据需换带 D+/D- 的 16P 全功能口"
+      ],
       "layout_ref": "layout_usb_c_edge",
-      "provenance": {"type": "datasheet", "ref": "USB Type-C 规范 / 典型受电电路；示范板 examples/usb_c_3v3_breakout（C165948 + CC 5.1k×2，外壳 1..4 接 GND，EDA 实测）"},
+      "provenance": {
+        "type": "datasheet",
+        "ref": "USB Type-C 规范 / 典型受电电路；示范板 examples/usb_c_3v3_breakout（C165948 + CC 5.1k×2，外壳 1..4 接 GND，EDA 实测）"
+      },
       "verification": "L1"
     },
     {
@@ -21,11 +36,25 @@
       "kind": "functional",
       "category": "power",
       "summary": "5V 转 3.3V 低压差线性稳压，带输入/输出电容。",
-      "ports": ["VIN_5V", "VOUT_3V3", "GND"],
-      "params": {"max_current_ma": ["300", "500"]},
-      "constraints": ["压差乘以电流的发热需核算；负载 >300mA 时须校验温升"],
+      "ports": [
+        "VIN_5V",
+        "VOUT_3V3",
+        "GND"
+      ],
+      "params": {
+        "max_current_ma": [
+          "300",
+          "500"
+        ]
+      },
+      "constraints": [
+        "压差乘以电流的发热需核算；负载 >300mA 时须校验温升"
+      ],
       "layout_ref": "layout_ldo_near_load",
-      "provenance": {"type": "datasheet", "ref": "XC6206P332MR-G 数据手册典型应用（10uF+100nF）；示范板 examples/usb_c_3v3_breakout（EDA 实测）"},
+      "provenance": {
+        "type": "datasheet",
+        "ref": "XC6206P332MR-G 数据手册典型应用（10uF+100nF）；示范板 examples/usb_c_3v3_breakout（EDA 实测）"
+      },
       "verification": "L1"
     },
     {
@@ -34,11 +63,25 @@
       "kind": "functional",
       "category": "power",
       "summary": "USB-C 5V 给单节锂离子电池充电，带充电指示与电池接口。",
-      "ports": ["VIN_5V", "BAT", "GND"],
-      "params": {"charge_current_ma": ["500", "1000"]},
-      "constraints": ["电池座/焊盘选型需匹配实际电池"],
+      "ports": [
+        "VIN_5V",
+        "BAT",
+        "GND"
+      ],
+      "params": {
+        "charge_current_ma": [
+          "500",
+          "1000"
+        ]
+      },
+      "constraints": [
+        "电池座/焊盘选型需匹配实际电池"
+      ],
       "layout_ref": "layout_lipo_charger",
-      "provenance": {"type": "datasheet", "ref": "待按选定充电芯片手册采集"},
+      "provenance": {
+        "type": "datasheet",
+        "ref": "待按选定充电芯片手册采集"
+      },
       "verification": "unverified"
     },
     {
@@ -47,11 +90,26 @@
       "kind": "functional",
       "category": "mcu",
       "summary": "ESP32-C3-MINI 模组 + 使能/复位 + 启动模式 + 去耦。",
-      "ports": ["3V3", "GND", "UART_TX", "UART_RX", "GPIO*"],
-      "params": {"module": ["ESP32-C3-MINI-1"]},
-      "constraints": ["模组天线区域需净空或探出板边；射频布局需按官方硬件设计指南复核"],
+      "ports": [
+        "3V3",
+        "GND",
+        "UART_TX",
+        "UART_RX",
+        "GPIO*"
+      ],
+      "params": {
+        "module": [
+          "ESP32-C3-MINI-1"
+        ]
+      },
+      "constraints": [
+        "模组天线区域需净空或探出板边；射频布局需按官方硬件设计指南复核"
+      ],
       "layout_ref": "layout_module_antenna_keepout",
-      "provenance": {"type": "datasheet", "ref": "乐鑫 ESP32-C3-MINI-1 硬件设计指南（待采集核对）"},
+      "provenance": {
+        "type": "datasheet",
+        "ref": "乐鑫 ESP32-C3-MINI-1 硬件设计指南（待采集核对）"
+      },
       "verification": "unverified"
     },
     {
@@ -60,11 +118,26 @@
       "kind": "functional",
       "category": "sensor",
       "summary": "I2C 数字温湿度传感器 + 去耦 + 总线上拉。",
-      "ports": ["3V3", "GND", "I2C_SDA", "I2C_SCL"],
-      "params": {"address": ["0x44", "0x45"]},
-      "constraints": ["远离发热器件；避免板边凝露影响"],
+      "ports": [
+        "3V3",
+        "GND",
+        "I2C_SDA",
+        "I2C_SCL"
+      ],
+      "params": {
+        "address": [
+          "0x44",
+          "0x45"
+        ]
+      },
+      "constraints": [
+        "远离发热器件；避免板边凝露影响"
+      ],
       "layout_ref": "layout_sensor_away_from_heat",
-      "provenance": {"type": "datasheet", "ref": "Sensirion SHT3x 数据手册（待采集核对）"},
+      "provenance": {
+        "type": "datasheet",
+        "ref": "Sensirion SHT3x 数据手册（待采集核对）"
+      },
       "verification": "unverified"
     },
     {
@@ -73,11 +146,25 @@
       "kind": "functional",
       "category": "display",
       "summary": "4 针 I2C OLED 模块排座 + 上拉 + 去耦。",
-      "ports": ["3V3", "GND", "I2C_SDA", "I2C_SCL"],
-      "params": {"connector": ["4pin_2.54_header"]},
-      "constraints": ["需确认与屏幕模块的线序一致；安装位置避开外壳遮挡"],
+      "ports": [
+        "3V3",
+        "GND",
+        "I2C_SDA",
+        "I2C_SCL"
+      ],
+      "params": {
+        "connector": [
+          "4pin_2.54_header"
+        ]
+      },
+      "constraints": [
+        "需确认与屏幕模块的线序一致；安装位置避开外壳遮挡"
+      ],
       "layout_ref": "layout_display_edge",
-      "provenance": {"type": "module_app", "ref": "常见 0.96 寸 SSD1306 模块应用接法（待核对）"},
+      "provenance": {
+        "type": "module_app",
+        "ref": "常见 0.96 寸 SSD1306 模块应用接法（待核对）"
+      },
       "verification": "unverified"
     },
     {
@@ -86,11 +173,27 @@
       "kind": "functional",
       "category": "ui",
       "summary": "轻触按键（复位/用户）+ 限流电阻驱动的 LED 指示灯。",
-      "ports": ["3V3", "GND", "GPIO_IN", "GPIO_OUT"],
-      "params": {"led_count": ["1", "2", "3"]},
-      "constraints": ["LED 限流电阻按电源电压与颜色压降计算"],
+      "ports": [
+        "3V3",
+        "GND",
+        "GPIO_IN",
+        "GPIO_OUT"
+      ],
+      "params": {
+        "led_count": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "constraints": [
+        "LED 限流电阻按电源电压与颜色压降计算"
+      ],
       "layout_ref": "layout_ui_edge",
-      "provenance": {"type": "datasheet", "ref": "器件手册典型应用；示范板 examples/usb_c_3v3_breakout（LED 1k 限流、按键 10k 上拉，EDA 实测）"},
+      "provenance": {
+        "type": "datasheet",
+        "ref": "器件手册典型应用；示范板 examples/usb_c_3v3_breakout（LED 1k 限流、按键 10k 上拉，EDA 实测）"
+      },
       "verification": "L1"
     },
     {
@@ -99,11 +202,25 @@
       "kind": "functional",
       "category": "ui",
       "summary": "有源或无源蜂鸣器 + 三极管驱动 + 续流保护。",
-      "ports": ["VIN", "GND", "GPIO_CTRL"],
-      "params": {"kind": ["active", "passive"]},
-      "constraints": ["感性/压电负载需核算瞬态电流并靠近电源去耦"],
+      "ports": [
+        "VIN",
+        "GND",
+        "GPIO_CTRL"
+      ],
+      "params": {
+        "kind": [
+          "active",
+          "passive"
+        ]
+      },
+      "constraints": [
+        "感性/压电负载需核算瞬态电流并靠近电源去耦"
+      ],
       "layout_ref": "layout_buzzer_edge",
-      "provenance": {"type": "datasheet", "ref": "器件手册典型应用（待采集核对）"},
+      "provenance": {
+        "type": "datasheet",
+        "ref": "器件手册典型应用（待采集核对）"
+      },
       "verification": "unverified"
     },
     {
@@ -112,11 +229,19 @@
       "kind": "layout",
       "category": "connector",
       "summary": "连接器贴板边、外壳开孔方向朝外，CC 电阻紧邻连接器。",
-      "applies_to": ["usb_c_5v_input"],
+      "applies_to": [
+        "usb_c_5v_input"
+      ],
       "edge": "front",
       "keepout_mm": 2.0,
-      "size_mm": [9.0, 7.5],
-      "provenance": {"type": "self", "ref": "示范板 examples/usb_c_3v3_breakout（home20，收紧圆角矩形板框 x30..1485,y+50..-990、1455×1040mil≈37.0×26.4mm、radius=50mil≈1.27mm；四角弧线不切 J1 角部，左下留白居中放标题块与右下按键形成四角平衡，不切小凸台异形）：J1 贴板上边、placement.rotation=180 使开口朝板上边/板外，板框上边 y=+50mil 完整包进连接器本体（world y≈-253.8..+35.55mil，前端距板边 14.45mil），R1/R2 紧邻焊盘行（y=-390，距 J1 外廓 47.5mil）；布局按左→右电源流 C1(515)→C2(605)→U1(710)→C4(830)→C3(920)→R3(990)+D1(1135)，R4 在 SW1 上方 (1040,-620)（距 SW1 35.9mil），SW1 距底边 71.9mil、R4 距底边 74mil，标题 (300,-790)/(300,-845)，KEY (870,-805)，SW1 位号 (1110,-665)；首轮自动布线漏连 B4A9 VBUS 与右侧外壳 GND 簇并出现 x=408 穿 Slot Region 支路判 partial，人工删槽孔支路/A1B12 沿 y=-278 绕回 pin4/VBUS 底层绕行（y=-470）/外壳周界接地/GND 底层改走 (870,-530)→y=-530→x=1245→按键右侧下行→y=-950→SW1-4，另一支 y=-30→x=1290→J2-2 北侧，后二次 keep autoroute pass（810ms、飞线 0、导线 128、总长 7978.53mil、DRC 0）"},
+      "size_mm": [
+        9.0,
+        7.5
+      ],
+      "provenance": {
+        "type": "self",
+        "ref": "示范板 examples/usb_c_3v3_breakout（home22 v3，收紧圆角矩形板框 x30..1485,y+50..-990、1455×1040mil≈37.0×26.4mm、radius=50mil≈1.27mm；v3 主链拉成 y=-460 水平中轴 C1(500)→C2(590)→U1(716)→C4(840)→C3(932)→R3(1055)→D1(1210)，R4(1060,-620) 在 SW1(1060,-800) 正上方，邻件外廓间隙 26–43mil，其中 C2-U1 42.9mil、U1-C4 40.9mil≈1mm 返修通道，重叠 0；底层整面 GND 覆铜（copper_pours layer=2,inset=10,solid,GND_BOTTOM）+ 2 个 M2 NPTH 安装孔(87mil,(110,-890)/(1360,-890))；J1 rot180 开口朝板上边，板框上边 y=+50mil 包住本体，前端距边 14.45mil；postroute_polish 清掉自动 GND/VBUS 铜，VBUS 全顶层 24mil 沿 B4A9/A4B9 两路 45° 通道汇入 C1 再 C1→C2→U1，8 个 SMD GND 短桩+过孔入底层地，USB-C 后侧槽孔底层补线，8 个 GND 通孔焊盘设 Divergent 热焊盘；首轮 autoroute partial(1619ms,飞线24→1,DRC4)，polish 后二次 keep pass(816ms,飞线0,导线138,过孔14,总长6380.35mil,DRC0)，evidence ERC0/0、DRC0、网表7↔7 0不符；home22 最终工程/预览在 exports/usb_c_3v3_breakout/）"
+      },
       "verification": "L1"
     },
     {
@@ -125,11 +250,19 @@
       "kind": "layout",
       "category": "mcu",
       "summary": "模组靠板边放置，天线区域下方与周围禁止铺铜、走线与器件。",
-      "applies_to": ["esp32_c3_core"],
+      "applies_to": [
+        "esp32_c3_core"
+      ],
       "edge": "any",
       "keepout_mm": 15.0,
-      "size_mm": [13.2, 16.6],
-      "provenance": {"type": "datasheet", "ref": "乐鑫模组硬件设计指南（待采集核对）"},
+      "size_mm": [
+        13.2,
+        16.6
+      ],
+      "provenance": {
+        "type": "datasheet",
+        "ref": "乐鑫模组硬件设计指南（待采集核对）"
+      },
       "verification": "unverified"
     }
   ]

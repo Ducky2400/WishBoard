@@ -24,7 +24,7 @@
 
 ## 2. 结构先行（顺序不能反）
 
-1. **板框（先有审美与工程理由，再谈灵活）**：按尺寸上限内缩一点留余量；**板框必须完整包住连接器本体/外廓（含旋转后的封装轮廓），不能“出板”**——先按封装几何算旋转后的世界坐标包围盒，再定板边并留 10–15mil 余量。IR `board.outline_mil` 支持矩形 `{x,y,width,height,radius?,line_width?}`（`radius` 为圆角半径）或任意简单多边形 `{points:[[x,y],...],line_width?}`（世界坐标 Y 向上，可重复首点闭合；校验拒绝 <3 顶点、零面积、自相交并检查器件 anchor 点在板内）。
+1. **板框（先有审美与工程理由，再谈灵活）**：按尺寸上限内缩一点留余量；**板框必须完整包住连接器本体/外廓（含旋转后的封装轮廓），不能“出板”**——先按封装几何算旋转后的世界坐标包围盒，再定板边并留 10–15mil 余量。IR `board.outline_mil` 支持矩形 `{x,y,width,height,radius?,line_width?}`（`radius` 为圆角半径）或任意简单多边形 `{points:[[x,y],...],line_width?}`（世界坐标 Y 向上，可重复首点闭合；校验拒绝 <3 顶点、零面积、自相交并检查器件 anchor 点在板内）；`board.copper_pours`（整板覆铜）和 `board.mounting_holes`（安装孔）也已进 IR 校验。
    - **默认选型**：**贴合内容、长宽比例均衡的圆角矩形**（圆角常用 1–2mm，取 `radius` 时核对圆角弧线不切角部器件/铜/丝印；示范板因 USB-C 靠左上角，取 `radius=50mil` 使 `x+r=80 < J1` 左缘 86.1mil）。四边余量按结构分配（贴边连接器侧按封装留 10–15mil，其余 SMD 离边 ≥1mm），不必死守旧尺寸，也不要为凑统一边距把板放大。
    - **留白也是构图**：板面空区不要急着切掉；把板名/接口标识/极性/版本块居中放进自然留白区，让接口、连接器、按键形成对角或轴线平衡（示范板左上 USB-C / 右上排针 / 左下标题 / 右下按键），整体看起来像可制造的产品，而不是“把器件围起来的线”。
    - **真正需要时才用异形**：外壳限位缺口、避让大件/结构柱、安装耳、接口伸出、拼板工艺边等有明确结构收益时才用多边形；禁止为消一小块空白切出单个按键小凸台/锯齿缺口——比例失衡、无可制造收益、还增加边角余量与丝印越界风险。判据：每条非矩形边都应能说出结构或装配理由；说不出来就回到圆角矩形。
@@ -32,8 +32,8 @@
    - 4.1.128 实测写法：必须在 `BOARD_OUTLINE` 层（layer 11）创建闭合 `PCB_PrimitivePolyline`（`PCB_PrimitiveLine.create` 不支持板框）：
      - 矩形/圆角矩形：`eda.pcb_MathPolygon.createPolygon(['R', x, y, w, h, 0, radius])`（`EDA.pcb_PrimitivePolyline.create('', 11, poly, lineWidth, false)`）；单位 mil，`(x, y)` 为板框左上角，板框向下延伸到 `y - h`。
      - 任意多边形：点路径 `[x0, y0, 'L', x1, y1, ..., x0, y0]` 传给 `createPolygon`；顶点直接写世界坐标（Y 向上，与器件坐标同系，无需翻转），自动布线/DRC/导出均能识别。没有闭合板框时 `startAutoRouting` 会直接 `AUTO_ROUTE_FAILED`。
-2. **安装孔**：`2x_m2.5`→2 个、`4x_m2.5`→4 个、`4x_m3`→4 个、`no_holes`→不布置。
-   - M2.5 螺钉通孔常用钻孔 2.7–2.8mm，M3 约 3.2mm（以实际螺钉/铜柱规格为准）。
+2. **安装孔**：`2x_m2.5`→2 个、`4x_m2.5`→4 个、`4x_m3`→4 个、`no_holes`→不布置；IR 现可直接写 `board.mounting_holes: [{x, y, diameter, plated?}]`，驱动用 `pcb_PrimitivePad.create(12, ' ', x, y, 0, ['ELLIPSE', diameter, diameter], '', ['ROUND', diameter], 0, 0, 0, !!plated, 0)` 落盘。**4.1.128 坑**：`padNumber=''` 会让 EDA JS 抛 `Cannot read properties of null (reading 'map')`，`padNumber='MH1'` 会在孔内渲染字样，统一用单空格 `' '`；示范板 2×M2 非金属化安装孔取直径 87mil≈2.2mm（M2 间隙孔），位于底部 `(110,-890)`/`(1360,-890)`。
+   - M2.5 螺钉通孔常用钻孔 2.7–2.8mm，M3 约 3.2mm，M2 间隙孔约 2.2mm（以实际螺钉/铜柱规格为准）。
    - 孔中心距板边至少 `孔径/2 + 1mm`，避免破边；孔周围按螺帽/铜柱直径留禁布区，不放器件。
 3. **连接器贴边且开口朝外，本体不出板**：USB-C 等对外接口本体贴板边、开口朝外（朝板边/板外），方便插拔并与外壳开孔对齐；同侧连接器排开不打架。**朝向要按封装几何核实**：4.1.128 实测 `TYPE-C-31-M-12`（`J1`）默认 `rotation=0` 时本体从焊盘行向板内延伸、开口朝板内；设 `placement.rotation=180` 后开口朝板上边/板外，焊盘行翻到板内 `y≈-262.4mil`，但本体前端（封装轮廓 y=+88.823mil 旋转后）落到 world `y≈+35.55mil`：若板框上边仍在 `y=0` 就会看到黄色外廓“出板”约 35.55mil。示范板把板框上边扩到 `y=+50mil` 后，本体 world y≈`-253.8..+35.55mil` 完整落在板框内、前端距板边约 14.45mil（最终收紧圆角矩形时上边仍保持 `y=+50mil`）。**规则**：旋转/导入后必须读回焊盘与封装外廓的世界坐标，并放大看导出 `pcb.png`，确认连接器本体完全在板框内、开口朝板外，别只看封装原点或 DRV 文件。
 4. **天线净空**：带无线模组时，天线区优先探出板边；否则全层净空（不铺铜、不走线、不放器件），范围按模组硬件设计指南。净空区内禁止覆铜。
@@ -50,9 +50,9 @@
 
 - **间距按工艺分档**：SMT 回流按封装 courtyard 算，相邻器件外廓间隙基线 ≥0.5mm（20mil）；连接器、SOT-23、按键周围等需要烙铁/热风返修的位置尽量 ≥1mm（40mil），至少留出镊子/烙铁头进入通道。原型优先 0603/0805、SOT-23、2.54mm 排针等易焊封装，不盲目上 0201/0402；高密度必须用小封装时先确认贴片厂能力与钢网。
 - **细间距连接器**：USB-C 等细间距焊盘要求绿油桥（solder mask web）、钢网开孔按 pitch 内缩（0.5mm pitch 常用 0.10–0.12mm 钢网），不在焊盘上直接打无填充过孔（盘中孔需板厂塞孔/电镀填平工艺）。连接器焊盘行前方/两侧留 1–2mm 返修空间，不把小阻容塞进焊盘正下方或连接器/按键与其它大件的夹缝。
-- **SMD + THT 混装顺序**：一般先 SMT 回流（细间距连接器、阻容、IC）再焊通孔（排针、轻触开关、连接器外壳脚）或选择性波峰焊；THT 焊盘周围留烙铁/锡流空间，THT 地焊盘接大铜面时用热焊盘（thermal relief）避免手工焊不上锡。
+- **SMD + THT 混装顺序**：一般先 SMT 回流（细间距连接器、阻容、IC）再焊通孔（排针、轻触开关、连接器外壳脚）或选择性波峰焊；THT 焊盘周围留烙铁/锡流空间，THT 地焊盘接大铜面时用 `Divergent` 热焊盘（thermal relief）避免手工焊不上锡。实测设置方式：`const a = p.toAsync(); a.setState_HeatWelding({connectionMethod:'Divergent', divergenceSpacing:10, divergenceLineWidth:8, divergenceAngle:45}); await a.done();` 再 `getState_HeatWelding()` 回读；`pcb_PrimitivePad.modify(id,{heatWelding:{...}})` 会被接受但**不持久化**，不要用。示范板 8 个 GND 通孔焊盘实测回读 `Divergent` 且 DRC 通过。
 - **同型同向与极性**：同封装尽量同方向摆放，便于贴片/AOI/维修；LED 阳极/阴极、IC pin1、排针 pin1 丝印清晰，位号不压焊盘、不被走线压住；旋转 180° 器件的位号要复核是否倒置。
-- **板边与装配**：除贴边连接器外，SMD 器件离板边/拼板 V-cut ≥1–2mm；异形板框要按各段板边分别核对，圆角矩形则同时核对直边与四角弧线（示范板 `R4` 距下边 74mil、`SW1` 距下边 71.9mil、`J2` 右缘距板边 45mil、`radius=50mil` 弧线不切 J1 角部外廓）；高件（按键/排针/连接器）不要挡住小件贴装、镜头或 AOI 视线。批量 SMT 时在板上或工艺边加 2–3 个 1mm 圆形 fiducials（阻焊开窗），并按需要拼板；v0 原型脚本暂未自动生成 fiducials/拼板，需写进生产说明或后续 IR 能力。
+- **板边与装配**：除贴边连接器外，SMD 器件离板边/拼板 V-cut ≥1–2mm；异形板框要按各段板边分别核对，圆角矩形则同时核对直边与四角弧线（示范板 `R4` 距下边约 74mil、`SW1` 距下边 71.9mil、`J2` 右缘距板边 45mil、`radius=50mil` 弧线不切 J1 角部外廓）；高件（按键/排针/连接器）不要挡住小件贴装、镜头或 AOI 视线。批量 SMT 时在板上或工艺边加 2–3 个 1mm 圆形 fiducials（阻焊开窗），并按需要拼板；**低密度 0805/SOT-23 + 模块原型不必机械加 fiducials**（会白占版面无定位收益，示范板本轮评估后未加）；v0 原型脚本暂未自动生成 fiducials/拼板，必要时写进生产说明或后续 IR 能力（`MARK_POINT` 尚未实测）。
 - **回流小器件铜平衡**：0603/0805 两端焊盘铜/热连接尽量对称，一端接大铜面时用热焊盘或对称走线，减少立碑、偏位；自动布线后放大看小器件两端与焊盘连接是否均匀。
 - **审查清单**：布局后核对 courtyard 最小间隙、连接器/按键返修区、THT 热焊盘、极性/位号丝印、是否有小器件被底层走线/丝印压住，并把结论写进布局说明；这些属于 DFA 人工/脚本核对项，不都由 DRC 自动报出。
 - **晶振/时钟**（如有）：紧贴芯片，下方不穿信号线，外围包地。
@@ -82,10 +82,10 @@
 2. **自动布线按 `autoroute-spec.md` 执行**：官方极速引擎只当候选生成器；统一用 `wishboard lceda autoroute`（MCP：`lceda.autoroute`）调用，默认会先建 `pre_autoroute` 检查点，再启动 `ULTRA_FAST` 作业、轮询状态/停滞检测/超时取消、等 1.2s 后量测飞线/DRC/网络长度/过孔/线宽并分级 `pass / partial / failed`。不要再手写 `{optimization:2}` 之类零散参数直接调用；确需查签名用 `doc api`（`IPCB_AutoRoutingProps` / `EPCB_AutoRoutingOptimization` / `IPCB_AutoRouteEngineConfig`）。
 3. 关键参数（4.1.128 实测）：`existingPrimitiveMode`：`KEEP` 保留已有铜 / `REMOVE` 推倒重布；`engineConfig.layers` 只放启用信号层（`type==="SIGNAL" && layerStatus===1`）并按层分配 `V/H`；`engineConfig.classes` 给电源网络类设 `width/priority`，普通信号兜底 `width:10, priority:1`（单位 mil；默认 5V=24、3V3/GND=16、信号=10，可由 `--widths` 覆盖）；极速引擎忽略 `RoutingNets/cornerStyle/layers/ignoreNets` 等顶层字段；取消或超时会丢弃几何，不会留下半成品铜。
 4. **自动布线后必须审查**：`partial`/`failed` 不得声称已布通；先看 `artifacts/autoroute.json`（飞线是否清零、DRC `checkDetailed` 是否 `passed` 且无 `incomplete`、电源线宽是否达标），再把 `pcb_autoroute.png` / `pcb.png` 交给目视检查：电源线径、绕远、瓶颈、孤岛或细长「天线」走线、天线净空。不达标按 `autoroute-spec.md` 的重试/回退策略处理（最多 2 次自动重试，之后手工修或回滚检查点）。
-   - **实测限界（`examples/usb_c_3v3_breakout`，`J1 rotation=180`，含焊接/SMT 间距布局）**：官方极速引擎不保证多焊盘连接器同网络全部连通——首轮漏连左端 `J1-B4A9` VBUS 焊盘与右侧外壳 `J1-3/4` + `A1B12` GND 簇（飞线 2 条、DRC 6 项：2 条 Track-Slot Region `Safe Spacing` + 4 个 `No Connection`，判 `partial`）；同时不识别连接器本体/`Slot Region`。`R1/R2` 为焊接返修下移后，首轮自动布线把 `A1B12` 地线从 `x=408` 竖直上穿 `Slot Region`（clearance≈1.18mil），后处理删掉该支路，改走 `A1B12→y=-278` 下缘绕回 `J1-4`（同一安全路径），底层补线也须绕开槽孔区。处理：顶层短桩 + 底层 `y=-470` 绕行补 VBUS（经 `C1` 上方过孔 `(555,-450.6)`，绕开 R1/R2），底层沿连接器上围周长连接右侧外壳地到左侧 `J1-1`，再用 `wishboard lceda autoroute --mode keep` 保留手工铜重跑量测为 `pass`。**底层补线与板边净空**：绕到 `J2-2` 时曾与 `J2-3` 的 BTN 底层斜线交叉触发 `Safe Spacing`，现改为从 `J2-2` 北侧沿 `y=-30`、`x=1290` 进入（留在板框内）；GND 底部干线沿按键右侧 `x=1245` 下去（更短，且不穿过 `KEY` 丝印，距板右边仍有充裕余量）。
-   - **DRC 抓不到机械/观感问题**：自动布线的 16mil GND 斜线从 `SW1` 轻触开关本体中心穿过时，因开关体中心没有铜/禁布对象，DRC 仍为 0 错；只有放大看图才发现。收工前必须放大检查连接器槽孔、开关/按键/大件本体内部是否被走线穿过，以及所有连接器同网络引脚是否真连上（看飞线/DRC + 图），发现则人工绕行（新布局删掉 7 段穿 `SW1` 顶层 GND 干线，改 `(870,-530)` 过孔→底层 `y=-530`→按键右侧 `x=1245`→底边 `y=-950` 底层绕行）并重跑 `evidence` + `export`。
+   - **实测限界（`examples/usb_c_3v3_breakout` v3，`J1 rotation=180`，底层 GND 覆铜）**：官方极速引擎只当信号候选，不保证 USB-C 多焊盘同网络全部连通——后处理前首轮 `partial`（1619ms、飞线 24→1 仅 `VBUS_5V`、DRC 4 项含槽孔间距与未连接）。且把 VBUS 绕到底层会切出长 U 形地槽并挤占 `R1/R2` 地过孔通道；本板最终**底层整面 GND、VBUS 全顶层 24mil**：`B4A9`/`A4B9` 两路 45° 通道汇入 `C1 pad1`，再 `C1→C2→U1 pin3`，8 个 SMD GND 走 16mil 短桩 + 12/24mil 过孔下底层地，USB-C 后侧两个外壳槽孔底层补线。`postroute_polish.py` 清掉自动 GND/VBUS 铜并重建后，再 `autoroute --mode keep` 得 **`pass`**（816ms、飞线 0、导线 138、过孔 14、总长 6380.35mil、DRC 0）。
+   - **DRC 抓不到机械/观感问题**：`SW1` 轻触开关本体中心没有铜/禁布对象，走线穿过开关体时 DRC 仍可能 0 错；只有放大看图才发现。收工前必须放大检查连接器槽孔、开关/按键/大件本体内部是否被走线穿过，以及所有连接器同网络引脚是否真连上（看飞线/DRC + 图），发现则人工绕行并重跑 `evidence` + `export`。v3 布局已把按键/开关区域改为底层地平面承接，避免在开关中心走长线。
 5. 过孔：尽量少；电源换层至少 2 个过孔；不在焊盘上直接打孔（盘中孔除非板厂工艺明确支持）。GND 过孔是 stitching 主力（参考官方 613 过孔中 GND 占 249 个，约 41%），覆铜后在地铜关键位置成组打孔，别只把过孔当换层工具。
-6. 覆铜：GND 整板覆铜并与 GND 焊盘可靠连接，双面覆铜用过孔缝合；天线净空区、连接器、安装孔、板边禁布区不覆铜。若需局部电源岛（如音频 PA、摄像头 DVDD），用单独网络/局部铜区并留出禁布，不与整板 GND 混铺。v0 最小闭环暂未加覆铜（GND 先走 16mil 线，实测 `minimal_blinky` 自动布线 pass）；加铺铜时用 `PCB_PrimitivePour.create(...)` 并重建铜区后再检查 DRC，不要省略重建。
+6. **覆铜（IR 已支持，4.1.128 实测）**：GND 整板覆铜并与 GND 焊盘可靠连接；低密度双面板优先**底层整面 GND + 顶层走线/丝印可读**，高密度/高速再上四层板（信号/GND/电源/信号）或双面铺铜 + 缝合过孔。IR 写 `board.copper_pours: [{net:'GND', layer:2, inset:10, fill:'solid', name:'GND_BOTTOM', priority:0}]`；驱动调 `pcb_PrimitivePour.create(net, layer, complexPolygon, fillMethod, preserveSilos, name, priority, lineWidth, lock)` 后必须 `pcb_PrimitivePour.rebuildAllCopperRegions()` 并回读 `pours/poured_count`，再检查 DRC。**不要盲目双面实心 GND**：示范板实测顶层+底层都铺实心 GND 会让整板预览发红、顶层走线几乎不可读；若必须双面铺铜，先确认预览可读/网络高亮并留 stitching。铺铜要避开天线净空、安装孔、板边禁布区；局部电源岛单独网络，不与 GND 混铺。
 
 ## 5. DRC 与修复顺序
 
@@ -111,7 +111,7 @@
 
 - 位号不压焊盘、不糊成一片；极性标识（二极管、LED、电解电容、排针 1 脚）必须有。
 - **旋转 180° 器件位号方向**：4.1.128 实测 `rotation=180` 的器件（如 `D1`、转正后的 `J1`）其 `Designator` 属性即使 `rotation` 改 0/180、回读正常，渲染仍倒置；当前示范做法是隐藏该属性，并用 `pcb_PrimitiveString.create(layer=3, ...)` 在合适位置画正立的 `D1` / `J1`（见 `examples/usb_c_3v3_breakout/postroute_polish.py`）。其他位号用 `pcb_PrimitiveAttribute.modify(id,{x,y,rotation:0})` 挪到轮廓外空白处，再用 `pcb_PrimitiveString.create` 加人机标识。
-- **位号坐标是文字边界而不是中心**：4.1.128 `Designator` 属性 `origin=LEFT_BOTTOM`，改 `{x,y}` 时 `x` 是文字左边界、`y` 是底部；放位号时必须按文字宽度预留右侧余量并放大看 `pcb.png`，确认不越板边（含圆角/异形边）、不被铜线穿过（示范板 `SW1` 位号 `(1110,-665)` 放在开关上方右侧，`R1/R2` 下移到 `y=-530` 避开底层 VBUS）。
+- **位号坐标是文字边界而不是中心**：4.1.128 `Designator` 属性 `origin=LEFT_BOTTOM`，改 `{x,y}` 时 `x` 是文字左边界、`y` 是底部；放位号时必须按文字宽度预留右侧余量并放大看 `pcb.png`，确认不越板边（含圆角/异形边）、不被铜线/过孔压住（示范板 v3：`U1` 位号左移避开 GND 过孔，`R3` 放 `(1080,-400)`、`+` 放 `(1170,-392)`、`LED` 放 `(1250,-392)`，三者留距不连读；`R4` 位号在右侧 `(1150,-620)`）。
 - 丝印文字不要被长走线穿过（黄色字压在蓝/红线上会难读）：调整文字位置，或把该支路改到底层绕行；改完必须重新导出 `pcb.png` 放大复核。
 - **人机接口标识上丝印**：按键/复位/BOOT 等写明 `RESET`、`BOOT`、`PWRON`；接口标 `+`、`-`、`3V3`、`GND`、`SDA`、`SCL` 等；参考官方开发板 17 条 `STRING` 全用于这些标识与引脚名，不是只放参考位号。
 - 板面丝印写清：板名、版本号、日期；测试点/接口功能标注。
@@ -137,7 +137,7 @@
 - [ ] 连接器靠边且开口朝外（旋转/导入后已回读焊盘坐标并看 `pcb.png` 核实；USB-C 开口朝板外/板边，不朝板内）
 - [ ] 无线模组天线净空达标（`board.antenna_keepout`）
 - [ ] 去耦就近、线宽分级达标（`board.decoupling_near_pins` / `board.trace_widths_ok`）；主要 IC 电源脚去耦目标 ≤ 2 mm，> 3 mm 已解释
-- [ ] 层叠与网络类已明确（双面板至少双面 GND 覆铜 + stitching；细间距/电源/差分按类设规则）；铺铜避开机壳/天线/安装孔禁布区
+- [ ] 层叠与网络类已明确（双面板至少保证完整 GND 平面：低密度简单板可用底层整面铺铜 + 顶层走线，双面铺铜须核对可读性与缝合过孔；细间距/电源/差分按类设规则）；覆铜后重建 `rebuildAllCopperRegions()` 且 DRC 通过，铺铜避开机壳/天线/安装孔禁布区，THT 地焊盘设置热焊盘
 - [ ] 丝印有人机接口与极性标识（`RESET`/`BOOT`/`+`/`-`/引脚名等），位号不压焊盘
 - [ ] ERC 0 错、DRC 0 错、网表一致，证据已由 `lceda evidence` 自动采集（D3 pass）
 - [ ] 自动布线结果 `pass`（`artifacts/autoroute.json`）或已手工修完并重新取证；`pcb.png` / `schematic.png` 已目视自检

@@ -338,6 +338,56 @@ def validate_ir(ir: dict[str, Any]) -> list[str]:
                 if not point_in_outline(float(px), float(py), outline):
                     errors.append(f"{c.get('designator')}: 布局坐标 ({px},{py}) 不在板框内 {box}")
 
+    board_obj = ir.get("board") if isinstance(ir.get("board"), dict) else {}
+    pours = board_obj.get("copper_pours")
+    if pours is not None:
+        if not isinstance(pours, list):
+            errors.append("board.copper_pours 必须是数组")
+        else:
+            for i, pour in enumerate(pours):
+                if not isinstance(pour, dict):
+                    errors.append(f"copper_pours[{i}] 不是对象")
+                    continue
+                if pour.get("net") not in declared_nets:
+                    errors.append(f"copper_pours[{i}] 使用了未声明网络：{pour.get('net')!r}")
+                if pour.get("layer") not in (1, 2):
+                    errors.append(f"copper_pours[{i}].layer 只能是 1(顶层) 或 2(底层)")
+                inset = pour.get("inset", 0)
+                if not _finite_number(inset) or inset < 0:
+                    errors.append(f"copper_pours[{i}].inset 必须是非负数值")
+                fill = pour.get("fill", "solid")
+                if fill not in ("solid", "45grid", "90grid"):
+                    errors.append(f"copper_pours[{i}].fill 只能是 solid/45grid/90grid")
+                if "priority" in pour and not _finite_number(pour.get("priority")):
+                    errors.append(f"copper_pours[{i}].priority 必须是数值")
+                if "preserve_silos" in pour and not isinstance(pour.get("preserve_silos"), bool):
+                    errors.append(f"copper_pours[{i}].preserve_silos 必须是布尔值")
+                if isinstance(outline, dict) and not isinstance(outline.get("points"), list) and _finite_number(inset):
+                    radius = outline.get("radius", 0) or 0
+                    if isinstance(radius, (int, float)) and (outline["width"] - 2 * inset <= 0 or outline["height"] - 2 * inset <= 0):
+                        errors.append(f"copper_pours[{i}].inset 过大，内缩后板框无面积")
+
+    holes = board_obj.get("mounting_holes")
+    if holes is not None:
+        if not isinstance(holes, list):
+            errors.append("board.mounting_holes 必须是数组")
+        else:
+            for i, h in enumerate(holes):
+                if not isinstance(h, dict):
+                    errors.append(f"mounting_holes[{i}] 不是对象")
+                    continue
+                hx, hy, dia = h.get("x"), h.get("y"), h.get("diameter")
+                if not all(_finite_number(v) for v in (hx, hy, dia)) or dia <= 0:
+                    errors.append(f"mounting_holes[{i}] 需要数值 x/y/diameter 且 diameter>0")
+                    continue
+                if "plated" in h and not isinstance(h.get("plated"), bool):
+                    errors.append(f"mounting_holes[{i}].plated 必须是布尔值")
+                if outline_ok and box is not None:
+                    r = float(dia) / 2.0
+                    probes = ((hx, hy), (hx + r, hy), (hx - r, hy), (hx, hy + r), (hx, hy - r))
+                    if not all(point_in_outline(float(px), float(py), outline) for px, py in probes):
+                        errors.append(f"mounting_holes[{i}] ({hx},{hy}) 直径 {dia} 超出板框 {box}")
+
     sch = ir.get("schematic")
     if not isinstance(sch, dict):
         errors.append("schematic 必须是对象")

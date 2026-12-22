@@ -1,23 +1,25 @@
-"""Live-session post-route polish for the usb_c_3v3_breakout validation board.
+"""Live-session post-route polish for the usb_c_3v3_breakout validation board (v3).
 
 Runs against an already built + autorouted WishBoard EDA session (latest run
-under --home, or WISHBOARD_HOME). It is intentionally a small, reviewable
-live-session script rather than generic auto-layout: it records the real
-manual fixes discovered while validating this board.
+under <home>).  The board now carries a bottom-layer GND copper pour and two
+NPTH M2 mounting holes from the IR (see gen_board_ir.py).  The autorouter is
+used only for the signal nets it is good at; the manual, reviewable fixes kept
+here are:
 
-  1. VBUS_5V: connect the isolated B4A9 USB-C VBUS pad via a short top stub
-     + bottom-layer detour to a via on the C1 top-pad VBUS branch (new layout).
-  2. GND: connect the right-side USB-C shield pins (pin3/pin4 + A1B12 GND) to
-     the left shell pin1 via a bottom-layer perimeter detour; repair A1B12's
-     slot-safe top path when R1/R2 are moved down for SMT/rework clearance;
-     remove the autorouted top-layer GND trunk that crossed SW1's body and instead
-     connect the right cluster on the bottom layer: via (870,-530) -> y=-530 ->
-     x=1245 (right of the switch so the KEY label stays clear of copper) -> y=-950
-     -> SW1-4, plus (870,-530) -> y=-30 -> x=1290 -> J2-2 from the north.
-  3. Move designators off pads/outlines (upright); hide D1's upside-down attribute
-     on the rot-180 LED and draw an upright "D1".
-  4. Add human-facing silkscreen labels (header pins, LED polarity, key, title);
-     the title block is centered in the lower-left open area, diagonally balancing SW1.
+  1. Strip every autorouted GND track/via and rely on the bottom GND plane.
+     Top SMD GND pads get short stubs + vias into the plane; the two rear
+     USB-C shell slots are tied on the bottom layer to their front shell pins
+     (the pour connects the front pair but not the rear slot pads).
+  2. Rebuild the USB-C VBUS_5V feed deterministically on the top layer:
+     both VBUS pads route down/around R1/R2 and merge at C1 pad1, then a
+     clean top trace feeds C1/C2/U1.  Keeping power on top leaves the bottom
+     GND plane unbroken (an earlier bottom-layer detour cut the plane and
+     collided with R1/R2 GND vias).
+  3. Set divergent thermal-relief (heatWelding) on GND through-hole pads so
+     the connector/switch pins can be hand-soldered without sinking into the
+     plane.
+  4. Upright designators off pads/outlines and human silkscreen labels
+     (header pins, LED polarity, KEY, title block, M2 hole marks).
 
 Usage:
     python examples/usb_c_3v3_breakout/postroute_polish.py <wishboard_home>
@@ -66,156 +68,123 @@ def main() -> None:
 const out = {ok:true, steps:[]};
 try {
   const get = (x, m) => { try { return x['getState_' + m](); } catch (e) { return null; } };
-  const near = (a, b, t = 2.6) => Math.abs(a - b) <= t;
-  const sameSeg = (l, net, layer, x1, y1, x2, y2) => {
-    if (get(l, 'Net') !== net || get(l, 'Layer') !== layer) return false;
-    const ax = get(l, 'StartX'), ay = get(l, 'StartY'), bx = get(l, 'EndX'), by = get(l, 'EndY');
-    return (near(ax, x1) && near(ay, y1) && near(bx, x2) && near(by, y2)) ||
-           (near(ax, x2) && near(ay, y2) && near(bx, x1) && near(by, y1));
-  };
+  const arr = x => Array.isArray(x) ? x : (x ? [x] : []);
   const ensureVia = async (net, x, y, hole, dia) => {
-    for (const v of await eda.pcb_PrimitiveVia.getAll()) {
+    for (const v of arr(await eda.pcb_PrimitiveVia.getAll())) {
       if (get(v, 'Net') === net && Math.abs(get(v, 'X') - x) < 2 && Math.abs(get(v, 'Y') - y) < 2) return 'exists';
     }
     const v = await eda.pcb_PrimitiveVia.create(net, x, y, hole, dia);
     return v && v.getState_PrimitiveId ? v.getState_PrimitiveId() : !!v;
   };
   const ensureSeg = async (net, layer, x1, y1, x2, y2, width) => {
-    const lines = await eda.pcb_PrimitiveLine.getAll();
-    const exists = (Array.isArray(lines) ? lines : [lines]).some(l => sameSeg(l, net, layer, x1, y1, x2, y2));
-    if (exists) return 'exists';
     const l = await eda.pcb_PrimitiveLine.create(net, layer, x1, y1, x2, y2, width, false);
     return l && l.getState_PrimitiveId ? l.getState_PrimitiveId() : !!l;
   };
 
-  // 1) VBUS_5V: isolated B4A9 USB-C pad (185.5,-262.4) -> via -> bottom -> via near C1 top pad.
-  out.steps.push({vbusVia1: await ensureVia('VBUS_5V', 185.5, -300.0, 12, 24)});
-  out.steps.push({vbusVia2: await ensureVia('VBUS_5V', 555.0, -450.6, 12, 24)});
+  // 0) Remove all autorouted / previous GND + VBUS_5V copper; we rebuild them below.
+  const delLines = [], delVias = [];
+  for (const l of arr(await eda.pcb_PrimitiveLine.getAll())) {
+    const net = get(l, 'Net');
+    if (net === 'GND' || net === 'VBUS_5V') delLines.push(get(l, 'PrimitiveId'));
+  }
+  if (delLines.length) await eda.pcb_PrimitiveLine.delete(delLines);
+  for (const v of arr(await eda.pcb_PrimitiveVia.getAll())) {
+    const net = get(v, 'Net');
+    if (net === 'GND' || net === 'VBUS_5V') delVias.push(get(v, 'PrimitiveId'));
+  }
+  if (delVias.length) await eda.pcb_PrimitiveVia.delete(delVias);
+  out.steps.push({stage: 'strip', lines: delLines.length, vias: delVias.length});
+
+  // 1) VBUS_5V: keep power entirely on top so the bottom GND plane stays unbroken.
+  //    B4A9: pad -> left of R1 -> below R1/R2 -> up beside C1 -> C1 pad1.
+  //    A4B9: pad -> between R2 and C1 -> C1 pad1.  Then C1 -> C2 -> U1 pin3.
   const vbusSegs = [
-    [1, 185.5, -262.4, 185.5, -300.0, 24],
-    [2, 185.5, -300.0, 185.5, -470.0, 24],
-    [2, 185.5, -470.0, 555.0, -470.0, 24],
-    [2, 555.0, -470.0, 555.0, -450.6, 24],
-    [1, 515.0, -450.6, 555.0, -450.6, 24],
+    [1, 185.5, -262.4, 185.5, -460.5, 24],
+    [1, 185.5, -460.5, 206.1, -481.1, 24],
+    [1, 206.1, -481.1, 420.5, -481.1, 24],
+    [1, 420.5, -481.1, 440.0, -461.6, 24],
+    [1, 440.0, -461.6, 440.0, -435.2, 24],
+    [1, 440.0, -435.2, 454.6, -420.63, 24],
+    [1, 374.49, -262.4, 374.49, -318.0, 24],
+    [1, 374.49, -318.0, 398.0, -341.51, 24],
+    [1, 398.0, -341.51, 398.0, -398.1, 24],
+    [1, 398.0, -398.1, 420.5, -420.63, 24],
+    [1, 420.5, -420.63, 500.0, -420.63, 24],
+    [1, 500.0, -420.63, 500.47, -419.88, 24],
+    [1, 500.47, -419.88, 531.97, -419.88, 24],
+    [1, 531.97, -419.88, 543.78, -431.69, 24],
+    [1, 543.78, -431.69, 589.06, -431.69, 24],
+    [1, 589.06, -431.69, 590.0, -432.44, 24],
+    [1, 589.06, -431.69, 610.71, -453.34, 24],
+    [1, 610.71, -453.34, 616.62, -453.34, 24],
+    [1, 616.62, -453.34, 622.52, -459.24, 24],
+    [1, 622.52, -459.24, 667.84, -459.24, 24],
+    [1, 667.84, -459.24, 667.38, -460.0, 24],
   ];
-  for (const s of vbusSegs) out.steps.push({vbusSeg: await ensureSeg('VBUS_5V', s[0], s[1], s[2], s[3], s[4], s[5])});
+  for (const s of vbusSegs) await ensureSeg('VBUS_5V', s[0], s[1], s[2], s[3], s[4], s[5]);
 
-  // 2) GND: remove the autorouted top-layer GND trunk that crossed SW1's body.
-  const delGnd = [];
-  for (const l of await eda.pcb_PrimitiveLine.getAll()) {
-    if (get(l, 'Net') !== 'GND' || get(l, 'Layer') !== 1) continue;
-    const x1 = get(l,'StartX'), y1 = get(l,'StartY'), x2 = get(l,'EndX'), y2 = get(l,'EndY');
-    const pairs = [
-      [1188.0, -888.6, 1187.5, -888.4],
-      [1163.9, -299.8, 1138.3, -325.4],
-      [1138.3, -325.4, 1138.3, -835.2],
-      [1138.3, -835.2, 1136.3, -837.2],
-      [1187.5, -888.4, 1136.3, -837.2],
-      [1136.3, -837.2, 919.8, -620.7],
-      [919.8, -620.7, 919.8, -530.1],
-      // right shell GND branch that crossed the connector Slot Region (R1/R2 moved for SMT clearance)
-      [451.3, -187.6, 431.6, -187.6],
-      [431.6, -187.6, 408.0, -211.2],
-      [408.0, -211.2, 408.0, -258.5],
-      [408.0, -258.5, 406.0, -260.4],
-    ];
-    for (const p of pairs) {
-      if ((near(x1,p[0]) && near(y1,p[1]) && near(x2,p[2]) && near(y2,p[3])) ||
-          (near(x2,p[0]) && near(y2,p[1]) && near(x1,p[2]) && near(y1,p[3]))) {
-        delGnd.push(get(l, 'PrimitiveId'));
-        break;
-      }
-    }
+  // 2) GND stubs + vias from top-layer SMD GND pads into the bottom plane.
+  const gndPads = [
+    ['R1-1', 231.0, -419.66, 270.0, -419.66],
+    ['R2-1', 349.0, -419.66, 310.0, -419.66],
+    ['C1-2', 500.0, -499.37, 500.0, -550.0],
+    ['C2-2', 590.0, -487.56, 590.0, -535.0],
+    ['U1-1', 764.62, -497.4, 764.62, -555.0],
+    ['C4-2', 840.0, -487.56, 840.0, -535.0],
+    ['C3-2', 932.0, -499.37, 932.0, -550.0],
+    ['D1-2', 1239.53, -460.0, 1239.53, -510.0],
+    ['J1-B1A12', 154.01, -262.4, 154.01, -300.0],
+  ];
+  for (const [name, px, py, vx, vy] of gndPads) {
+    await ensureVia('GND', vx, vy, 12, 24);
+    await ensureSeg('GND', 1, px, py, vx, vy, 16);
   }
-  if (delGnd.length) out.steps.push({deletedGnd: await eda.pcb_PrimitiveLine.delete(delGnd), count: delGnd.length});
+  // A1B12 GND goes right-then-down to its own via (keeps clear of both VBUS pads/routes).
+  await ensureVia('GND', 430.0, -300.0, 12, 24);
+  await ensureSeg('GND', 1, 405.98, -262.4, 418.0, -262.4, 16);
+  await ensureSeg('GND', 1, 418.0, -262.4, 430.0, -274.4, 16);
+  await ensureSeg('GND', 1, 430.0, -274.4, 430.0, -300.0, 16);
+  out.steps.push({stage: 'gnd_stubs', count: gndPads.length + 1});
 
-  // Remove earlier bottom-layer approaches that crossed the J2-3 BTN trace, if present.
-  const delGnd2 = [];
-  for (const l of await eda.pcb_PrimitiveLine.getAll()) {
-    if (get(l, 'Net') !== 'GND' || get(l, 'Layer') !== 2) continue;
-    const x1 = get(l,'StartX'), y1 = get(l,'StartY'), x2 = get(l,'EndX'), y2 = get(l,'EndY');
-    const oldBottom = [
-      [1460.0, -955.0, 1460.0, -160.0],
-      [1460.0, -160.0, 1290.0, -160.0],
-      [1290.0, -160.0, 1290.0, -100.0],
-      // home18 rectangular-outline trunk (outside the L-shaped board below y=-720)
-      [1188.0, -955.0, 1460.0, -955.0],
-      [1460.0, -955.0, 1460.0, -30.0],
-      [1460.0, -30.0, 1290.0, -30.0],
-      [1290.0, -30.0, 1290.0, -100.0],
-    // previous L-shape trunk that ran through the KEY label in the key lobe
-      [870.0, -530.0, 870.0, -950.0],
-      [870.0, -950.0, 1188.0, -950.0],
-    ];
-    for (const p of oldBottom) {
-      if ((near(x1,p[0]) && near(y1,p[1]) && near(x2,p[2]) && near(y2,p[3])) ||
-          (near(x2,p[0]) && near(y2,p[1]) && near(x1,p[2]) && near(y1,p[3]))) {
-        delGnd2.push(get(l, 'PrimitiveId'));
-        break;
-      }
-    }
+  // Rear USB-C shell slots are not reached by the pour -> tie them on bottom to
+  // the front shell pins (which the plane connects to).
+  await ensureSeg('GND', 2, 109.72, -232.15, 109.72, -67.59, 16);
+  await ensureSeg('GND', 2, 450.28, -232.16, 450.28, -67.6, 16);
+
+  // 3) Divergent heat-relief on GND through-hole pads (solderability).
+  //    Use the documented primitive-level async setter; a plain modify({heatWelding})
+  //    is accepted but does not persist the fields in EDA 4.1.128.
+  const hw = {connectionMethod: 'Divergent', divergenceSpacing: 10, divergenceLineWidth: 8, divergenceAngle: 45};
+  let hwCount = 0;
+  for (const p of arr(await eda.pcb_PrimitivePad.getAll())) {
+    if (get(p, 'Net') !== 'GND' || !get(p, 'Hole') || !get(p, 'Metallization')) continue;
+    try {
+      const a = p.toAsync();
+      a.setState_HeatWelding(hw);
+      await a.done();
+      const back = p.getState_HeatWelding();
+      if (back && back.connectionMethod === 'Divergent') hwCount++;
+      else out.steps.push({hwBad: {x: get(p, 'X'), y: get(p, 'Y'), got: back && back.connectionMethod}});
+    } catch (e) { out.steps.push({hwErr: String(e).slice(0, 100)}); }
   }
-  if (delGnd2.length) out.steps.push({deletedGndBottom: await eda.pcb_PrimitiveLine.delete(delGnd2), count: delGnd2.length});
+  out.steps.push({stage: 'heatWelding', count: hwCount});
 
-  // Bottom-layer GND trunk for the L-shaped outline:
-  //  - via on C3/C4 GND top trace (870,-530) -> right along the main strip -> down the
-  //    right edge of the key lobe (x=1245) -> under SW1 -> SW1-4. Keeps the KEY label
-  //    and the left side of the switch clear of copper.
-  //  - up inside the main strip x=870 -> across the top y=-30 -> down into J2-2 (THT
-  //    from north, above/left of the J2-3 BTN diagonal on the bottom layer).
-  out.steps.push({gndVia: await ensureVia('GND', 870.0, -530.0, 12, 24)});
-  const gndSegs = [
-    [870.0, -530.0, 1245.0, -530.0, 16],
-    [1245.0, -530.0, 1245.0, -950.0, 16],
-    [1245.0, -950.0, 1188.0, -950.0, 16],
-    [1188.0, -888.6, 1188.0, -950.0, 16],
-    [870.0, -530.0, 870.0, -30.0, 16],
-    [870.0, -30.0, 1290.0, -30.0, 16],
-    [1290.0, -30.0, 1290.0, -100.0, 16],
-  ];
-  for (const s of gndSegs) out.steps.push({gndSeg: await ensureSeg('GND', 2, s[0], s[1], s[2], s[3], s[4])});
-
-  // Connect A1B12 GND down around the connector outline to the right shell pin4
-  // (same slot-safe path as the previous layout; avoids Slot Region clearance on x=408).
-  const shellTopSegs = [
-    [405.98, -262.4, 406.0, -266.3, 16],
-    [406.0, -266.3, 417.8, -278.1, 16],
-    [417.8, -278.1, 449.3, -278.1, 16],
-    [449.3, -278.1, 451.3, -276.2, 16],
-    [451.3, -276.2, 451.3, -232.9, 16],
-  ];
-  for (const s of shellTopSegs) out.steps.push({shellTopSeg: await ensureSeg('GND', 1, s[0], s[1], s[2], s[3], s[4])});
-
-  // USB-C right-side shield cluster (shell pin3/pin4 + A1B12 GND) -> bottom detour
-  // to left-side shell pin1 (TH), which is already tied into the GND trunk.
-  const shellSegs = [
-    [450.3, -232.2, 480.0, -232.2, 16],
-    [480.0, -232.2, 480.0, -25.0, 16],
-    [480.0, -25.0, 75.0, -25.0, 16],
-    [75.0, -25.0, 75.0, -232.2, 16],
-    [75.0, -232.2, 109.7, -232.2, 16],
-  ];
-  for (const s of shellSegs) out.steps.push({shellSeg: await ensureSeg('GND', 2, s[0], s[1], s[2], s[3], s[4])});
-
-  // 3) Designator silkscreen: final off-pad coordinates.
+  // 4) Upright designators off pads/outlines.
   const refPlacement = {
     J1:[62,-165], R1:[231,-530], R2:[349,-530],
-    C1:[515,-620], C2:[605,-620], U1:[710,-330],
-    C3:[920,-620], C4:[830,-620], R3:[990,-255],
-    D1:[1135,-368], R4:[1040,-568], SW1:[1110,-665], J2:[1290,-45],
+    C1:[500,-595], C2:[590,-595], U1:[690,-595], C4:[840,-595],
+    C3:[932,-595], R3:[1080,-400], D1:[1320,-460],
+    R4:[1150,-620], SW1:[1250,-805], J2:[1290,-42],
   };
-  const compsRaw = await eda.pcb_PrimitiveComponent.get(await eda.pcb_PrimitiveComponent.getAllPrimitiveId());
-  const comps = Array.isArray(compsRaw) ? compsRaw : [compsRaw];
+  const comps = arr(await eda.pcb_PrimitiveComponent.get(await eda.pcb_PrimitiveComponent.getAllPrimitiveId()));
   for (const c of comps) {
     const des = c.getState_Designator();
     if (!(des in refPlacement)) continue;
-    const attrs = await eda.pcb_PrimitiveAttribute.getAll(c.getState_PrimitiveId());
-    const ref = (Array.isArray(attrs) ? attrs : []).find(a => a.getState_Key() === 'Designator');
+    const attrs = arr(await eda.pcb_PrimitiveAttribute.getAll(c.getState_PrimitiveId()));
+    const ref = attrs.find(a => a.getState_Key() === 'Designator');
     if (!ref) continue;
     const [x, y] = refPlacement[des];
     if (des === 'D1' || des === 'J1') {
-      // Rot-180 parts' designators render upside down regardless of attr rotation in 4.1.128:
-      // hide the attribute and draw an upright string instead.
       await eda.pcb_PrimitiveAttribute.modify(ref.getState_PrimitiveId(), {x, y, rotation: 0, keyVisible: false, valueVisible: false});
     } else {
       await eda.pcb_PrimitiveAttribute.modify(ref.getState_PrimitiveId(), {x, y, rotation: 0});
@@ -223,22 +192,23 @@ try {
     out.steps.push({ref: des, x, y});
   }
 
-  // 4) Human-facing silkscreen labels (layer 3), idempotent by text.
+  // 5) Human-facing silkscreen labels (layer 3), idempotent by text.
   const labels = [
-    ['3V3', 1190, -180, 34, 5],
-    ['GND', 1312, -180, 34, 5],
-    ['BTN', 1425, -180, 34, 5],
-    ['LED', 1135, -245, 34, 5],
-    ['+',   1080, -250, 38, 6],
+    ['3V3', 1190, -190, 34, 5],
+    ['GND', 1290, -190, 34, 5],
+    ['BTN', 1390, -190, 34, 5],
+    ['LED', 1250, -392, 34, 5],
+    ['+',   1170, -392, 38, 6],
     ['KEY', 870,  -805, 34, 5],
-    ['D1',  1135, -368, 45, 6],
+    ['D1',  1320, -460, 45, 6],
     ['J1',  62,   -165, 38, 5],
-    ['WishBoard v1.0', 300, -790, 58, 7],
-    ['USB-C 5V -> 3V3', 300, -845, 34, 5],
+    ['M2',  185,  -890, 30, 4],
+    ['M2',  1285, -890, 30, 4],
+    ['WishBoard v1.0', 360, -790, 58, 7],
+    ['USB-C 5V -> 3V3', 360, -845, 34, 5],
   ];
-  const stringsRaw = await eda.pcb_PrimitiveString.getAll();
   const existing = new Map();
-  for (const s of (Array.isArray(stringsRaw) ? stringsRaw : [stringsRaw])) {
+  for (const s of arr(await eda.pcb_PrimitiveString.getAll())) {
     const txt = get(s, 'Text') || get(s, 'Value');
     if (txt) existing.set(txt, s);
   }
@@ -252,16 +222,21 @@ try {
       out.steps.push({text, id: s && s.getState_PrimitiveId ? s.getState_PrimitiveId() : !!s});
     }
   }
-  await new Promise(r => setTimeout(r, 1200));
+
+  // 6) Rebuild copper regions and report DRC.
+  const poured = await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
+  out.poured = Array.isArray(poured) ? poured.length : 0;
+  await new Promise(r => setTimeout(r, 1500));
   const rep = await eda.pcb_Drc.checkDetailed({includeGroups: true});
   out.drc = {state: rep.state, totalCount: rep.totalCount, failedItems: rep.failedItems,
-             groups: (rep.groups || []).filter(g => g.count > 0), violations: (rep.violations || []).slice(0, 8)};
+             groups: (rep.groups || []).filter(g => g.count > 0),
+             violations: (rep.violations || []).slice(0, 20).map(v => ({type:v.errorType, x:v.position&&v.position.x, y:v.position&&v.position.y, o1t:v.obj1Type, o2t:v.obj2Type, clearance:v.clearance, explanation:v.explanation}))};
 } catch (e) {
   out.ok = false; out.error = String(e);
 }
 return out;
 """
-    res = d._invoke(sid, js, timeout_ms=120000)
+    res = d._invoke(sid, js, timeout_ms=180000)
     print(json.dumps(res, ensure_ascii=False, indent=1))
     if not res.get("ok") or res.get("drc", {}).get("state") != "passed":
         raise SystemExit(1)

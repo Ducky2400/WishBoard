@@ -12,7 +12,31 @@
       "height": 1040,
       "radius": 50,
       "line_width": 10
-    }
+    },
+    "copper_pours": [
+      {
+        "net": "GND",
+        "layer": 2,
+        "inset": 10,
+        "fill": "solid",
+        "name": "GND_BOTTOM",
+        "priority": 0
+      }
+    ],
+    "mounting_holes": [
+      {
+        "x": 110,
+        "y": -890,
+        "diameter": 87,
+        "plated": false
+      },
+      {
+        "x": 1360,
+        "y": -890,
+        "diameter": 87,
+        "plated": false
+      }
+    ]
   },
   "components": [
     {
@@ -98,8 +122,8 @@
         "rotation": 270
       },
       "placement": {
-        "x": 515,
-        "y": -490,
+        "x": 500,
+        "y": -460,
         "rotation": 270
       }
     },
@@ -115,8 +139,8 @@
         "rotation": 270
       },
       "placement": {
-        "x": 605,
-        "y": -490,
+        "x": 590,
+        "y": -460,
         "rotation": 270
       }
     },
@@ -132,8 +156,8 @@
         "rotation": 0
       },
       "placement": {
-        "x": 710,
-        "y": -400,
+        "x": 716,
+        "y": -460,
         "rotation": 0
       },
       "attr_positions": {
@@ -155,8 +179,8 @@
         "rotation": 270
       },
       "placement": {
-        "x": 920,
-        "y": -490,
+        "x": 932,
+        "y": -460,
         "rotation": 270
       }
     },
@@ -172,8 +196,8 @@
         "rotation": 270
       },
       "placement": {
-        "x": 830,
-        "y": -490,
+        "x": 840,
+        "y": -460,
         "rotation": 270
       }
     },
@@ -189,8 +213,8 @@
         "rotation": 0
       },
       "placement": {
-        "x": 990,
-        "y": -300,
+        "x": 1055,
+        "y": -460,
         "rotation": 0
       }
     },
@@ -206,8 +230,8 @@
         "rotation": 180
       },
       "placement": {
-        "x": 1135,
-        "y": -300,
+        "x": 1210,
+        "y": -460,
         "rotation": 180
       },
       "attr_positions": {
@@ -233,7 +257,7 @@
         "rotation": 270
       },
       "placement": {
-        "x": 1040,
+        "x": 1060,
         "y": -620,
         "rotation": 0
       }

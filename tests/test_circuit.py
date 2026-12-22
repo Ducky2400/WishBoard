@@ -181,6 +181,53 @@ def test_driver_schematic_writer_supports_blocks_and_nc():
     assert "noConnects" in js and "blockTitles" in js
 
 
+def test_validate_ir_copper_pours_and_mounting_holes():
+    ir = minimal_blinky_ir()
+    ir["board"]["copper_pours"] = [
+        {"net": "GND", "layer": 2, "inset": 10, "fill": "solid", "name": "GND_BOTTOM", "priority": 0},
+    ]
+    ir["board"]["mounting_holes"] = [
+        {"x": 700, "y": -200, "diameter": 60, "plated": False},
+    ]
+    assert validate_ir(ir) == []
+
+    bad = copy.deepcopy(minimal_blinky_ir())
+    bad["board"]["copper_pours"] = [
+        {"net": "NOPE", "layer": 3, "inset": -1, "fill": "hatch", "priority": "high", "preserve_silos": "yes"},
+        "not-a-pour",
+    ]
+    bad["board"]["mounting_holes"] = [
+        {"x": 700, "y": -200, "diameter": 0},
+        {"x": 10, "y": -200, "diameter": 60, "plated": "no"},
+        "not-a-hole",
+    ]
+    text = "；".join(validate_ir(bad))
+    assert "copper_pours[0] 使用了未声明网络" in text
+    assert "layer 只能是 1(顶层) 或 2(底层)" in text
+    assert "inset 必须是非负数值" in text
+    assert "fill 只能是 solid/45grid/90grid" in text
+    assert "priority 必须是数值" in text
+    assert "preserve_silos 必须是布尔值" in text
+    assert "copper_pours[1] 不是对象" in text
+    assert "diameter>0" in text
+    assert "plated 必须是布尔值" in text
+    assert "超出板框" in text
+    assert "mounting_holes[2] 不是对象" in text
+
+    huge = copy.deepcopy(ir)
+    huge["board"]["copper_pours"][0]["inset"] = 500
+    assert "内缩后板框无面积" in "；".join(validate_ir(huge))
+
+
+def test_driver_pcb_writer_supports_thermal_pours_and_mounting_holes():
+    from wishboard import driver
+
+    js = driver._JS_BUILD_PCB
+    assert "pcb_PrimitivePad.create" in js and "mounting_holes" in js
+    assert "pcb_PrimitivePour.create" in js and "rebuildAllCopperRegions" in js
+    assert "copper_pours" in js
+
+
 def test_driver_pcb_writer_supports_polygon_and_rounded_outline():
     from wishboard import driver
     from wishboard.circuit import point_in_outline

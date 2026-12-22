@@ -25,37 +25,37 @@ comp_specs = [
     dict(key="C1", supplier="C15850", lib="CL21A106KAYNNNE_C15850",
          role="VBUS 输入滤波 10uF 0805",
          sch=dict(x=465, y=560, rotation=270),
-         pcb=dict(x=515, y=-490, rotation=270)),
+         pcb=dict(x=500, y=-460, rotation=270)),
     dict(key="C2", supplier="C86004", lib="GRM188R11C104KA01D",
          role="VBUS 输入高频滤波 100nF 0603",
          sch=dict(x=525, y=560, rotation=270),
-         pcb=dict(x=605, y=-490, rotation=270)),
+         pcb=dict(x=590, y=-460, rotation=270)),
     dict(key="U1", supplier="C5446", lib="XC6206P332MR-G_C5446",
          role="3.3V LDO 200mA（SOT-23-3）",
          sch=dict(x=645, y=560, rotation=0),
          attr_positions={"Name": {"x": 645, "y": 508}},
-         pcb=dict(x=710, y=-400, rotation=0)),
+         pcb=dict(x=716, y=-460, rotation=0)),
     dict(key="C3", supplier="C15850", lib="CL21A106KAYNNNE_C15850",
          role="3.3V 输出滤波 10uF 0805",
          sch=dict(x=745, y=560, rotation=270),
-         pcb=dict(x=920, y=-490, rotation=270)),
+         pcb=dict(x=932, y=-460, rotation=270)),
     dict(key="C4", supplier="C86004", lib="GRM188R11C104KA01D",
          role="3.3V 输出高频滤波 100nF 0603",
          sch=dict(x=805, y=560, rotation=270),
-         pcb=dict(x=830, y=-490, rotation=270)),
+         pcb=dict(x=840, y=-460, rotation=270)),
     dict(key="R3", supplier="C21190", lib="0603WAF1001T5E",
          role="LED 限流 1k 0603",
          sch=dict(x=980, y=660, rotation=0),
-         pcb=dict(x=990, y=-300, rotation=0)),
+         pcb=dict(x=1055, y=-460, rotation=0)),
     dict(key="D1", supplier="C2286", lib="KT-0603R",
          role="红色 LED 0603（A→K）",
          sch=dict(x=1050, y=660, rotation=180),
          attr_positions={"Designator": {"x": 1050, "y": 685}, "Name": {"x": 1050, "y": 615}},
-         pcb=dict(x=1135, y=-300, rotation=180)),
+         pcb=dict(x=1210, y=-460, rotation=180)),
     dict(key="R4", supplier="C25804", lib="0603WAF1002T5E",
          role="按键上拉 10k 0603",
          sch=dict(x=950, y=520, rotation=270),
-         pcb=dict(x=1040, y=-620, rotation=0)),
+         pcb=dict(x=1060, y=-620, rotation=0)),
     dict(key="SW1", supplier="C10850", lib="6x6x7塑料头轻触开关",
          role="6x6 轻触按键（1/4 对角使用）",
          sch=dict(x=940, y=450, rotation=270),
@@ -95,15 +95,17 @@ for c in comp_specs:
 # J2 rot0 anchor (1070,470): pin1 (1050,480), pin2 (1050,470), pin3 (1050,460)
 # PCB: J1 anchor (280,-165) rotation=180 => 开口朝板上边/板外，焊盘行朝板内 y=-262.4，
 #      外壳槽孔 y=-67.6/-232.2，R1/R2 紧邻焊盘行放在 y=-390（与 J1 外廓留约 48mil 便于焊接/返修）。
-#      左→右信号流：C1(10uF,x515) → C2(100nF,x605) → U1(x710) → C4(100nF,x830) → C3(10uF,x920)，
-#      相邻外廓留 22–37mil 间隙；R3(x990)+D1(x1135) 间距 33mil；R4 横放在 SW1 上方 (1040,-620)
-#      与 SW1 外廓留约 36mil（0.91mm，兼顾 SMT 贴装/返修；旧布局 C2/U1 重叠、R4/SW1 仅 2.4mil）。
+#      主电源/LED 链拉成一条水平中轴 y=-460（中心线对齐，去掉旧版 490/400/300 的上下错层）：
+#      C1(10uF,x500) → C2(100nF,x590) → U1(x716, VIN/VOUT 同轴) → C4(100nF,x840) → C3(10uF,x932)
+#      → R3(x1055) → D1(x1210)；相邻外廓间隙 26–43mil，其中 C2-U1 42.9mil、U1-C4 40.9mil（≈1mm 返修通道）。
+#      按键模块以 x=1060 为轴：R4(1060,-620) 在 SW1(1060,-800) 正上方，36mil 间隙，视觉与受力居中。
 #      封装外廓（本体）在 rot180 后 world y 范围约 -253.8..+35.55mil（前端探出 0 边约 35.55mil）；
 #      板框上边向上扩到 y=+50，把 USB-C 本体完整包在板框内，前端距板边约 14.45mil，避免“出板”。
-#      板框采用按内容收紧的圆角矩形（不再写死 1500×1050 大矩形，也不用异形缺口）：
-#      - 外廓 x30..1485、y+50..-990（1455×1040mil，约 37.0×26.4mm），四角圆角半径 50mil（1.27mm）；
+#      板框采用按内容收紧的圆角矩形（x30..1485、y+50..-990，1455×1040mil≈37.0×26.4mm，四角 r=50mil）：
 #      - 上边 y=+50 包住 USB-C 前端（14.45mil）；左边距 J1 外廓 56.1mil，右边距 J2 外廓 45mil；
-#      - 下边距 SW1 外廓 71.9mil（1.83mm），R4 到板边充裕；左下留白区放板名/功能说明，与右下按键形成对角平衡；
+#      - 下边距 SW1 外廓 71.9mil（1.83mm），R4 到板边充裕；
+#      - 左下留白区放板名/功能说明（中心 x=360），与右下按键形成对角平衡；
+#      - 2×M2 非金属化安装孔（孔径 2.2mm=87mil）在底部左右 (110,-890)/(1360,-890)，避让按键、标题与圆角；
 #      - 所有铜皮/走线/器件与板边保留 ≥0.4mm（J1 前端按贴边连接器结构预留），四角弧线不切器件/丝印。
 
 nets = {
@@ -210,6 +212,16 @@ ir = {
     "board": {
         "name": "Board1",
         "outline_mil": {"x": 30, "y": 50, "width": 1455, "height": 1040, "radius": 50, "line_width": 10},
+        # Bottom full GND plane (common 2-layer choice): top stays legible for
+        # signal routing/pos inspection; top SMD GND pads get short stubs + vias
+        # into this plane during post-route polish.  Keep top copper free.
+        "copper_pours": [
+            {"net": "GND", "layer": 2, "inset": 10, "fill": "solid", "name": "GND_BOTTOM", "priority": 0},
+        ],
+        "mounting_holes": [
+            {"x": 110, "y": -890, "diameter": 87, "plated": False},
+            {"x": 1360, "y": -890, "diameter": 87, "plated": False},
+        ],
     },
     "components": components,
     "nets": nets,
