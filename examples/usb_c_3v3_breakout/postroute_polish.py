@@ -8,9 +8,10 @@ manual fixes discovered while validating this board.
   1. VBUS_5V: connect the isolated B4A9 USB-C VBUS pad via a short top stub
      + bottom-layer detour to a via on the C1 top-pad VBUS branch (new layout).
   2. GND: connect the right-side USB-C shield pins (pin3/pin4 + A1B12 GND) to
-     the left shell pin1 via a bottom-layer perimeter detour; remove the
-     autorouted top-layer GND trunk that crossed SW1's body and instead connect
-     the right cluster (C3/C4 GND -> via, SW1-4, J2-2/D1 GND) on the bottom layer.
+     the left shell pin1 via a bottom-layer perimeter detour; repair A1B12's
+     slot-safe top path when R1/R2 are moved down for SMT/rework clearance;
+     remove the autorouted top-layer GND trunk that crossed SW1's body and instead
+     connect the right cluster (C3/C4 GND -> via, SW1-4, J2-2/D1 GND) on the bottom layer.
   3. Move designators off pads/outlines (upright), hide D1's upside-down
      attribute on the rot-180 LED and draw an upright "D1" silkscreen string.
   4. Add human-facing silkscreen labels (header pins, LED polarity, key, title).
@@ -109,6 +110,11 @@ try {
       [1187.5, -888.4, 1136.3, -837.2],
       [1136.3, -837.2, 919.8, -620.7],
       [919.8, -620.7, 919.8, -530.1],
+      // right shell GND branch that crossed the connector Slot Region (R1/R2 moved for SMT clearance)
+      [451.3, -187.6, 431.6, -187.6],
+      [431.6, -187.6, 408.0, -211.2],
+      [408.0, -211.2, 408.0, -258.5],
+      [408.0, -258.5, 406.0, -260.4],
     ];
     for (const p of pairs) {
       if ((near(x1,p[0]) && near(y1,p[1]) && near(x2,p[2]) && near(y2,p[3])) ||
@@ -155,6 +161,17 @@ try {
   ];
   for (const s of gndSegs) out.steps.push({gndSeg: await ensureSeg('GND', 2, s[0], s[1], s[2], s[3], s[4])});
 
+  // Connect A1B12 GND down around the connector outline to the right shell pin4
+  // (same slot-safe path as the previous layout; avoids Slot Region clearance on x=408).
+  const shellTopSegs = [
+    [405.98, -262.4, 406.0, -266.3, 16],
+    [406.0, -266.3, 417.8, -278.1, 16],
+    [417.8, -278.1, 449.3, -278.1, 16],
+    [449.3, -278.1, 451.3, -276.2, 16],
+    [451.3, -276.2, 451.3, -232.9, 16],
+  ];
+  for (const s of shellTopSegs) out.steps.push({shellTopSeg: await ensureSeg('GND', 1, s[0], s[1], s[2], s[3], s[4])});
+
   // USB-C right-side shield cluster (shell pin3/pin4 + A1B12 GND) -> bottom detour
   // to left-side shell pin1 (TH), which is already tied into the GND trunk.
   const shellSegs = [
@@ -168,10 +185,10 @@ try {
 
   // 3) Designator silkscreen: final off-pad coordinates.
   const refPlacement = {
-    J1:[55,-165], R1:[231,-495], R2:[349,-495],
+    J1:[55,-165], R1:[231,-530], R2:[349,-530],
     C1:[515,-620], C2:[605,-620], U1:[710,-330],
     C3:[920,-620], C4:[830,-620], R3:[990,-255],
-    D1:[1135,-368], R4:[1040,-580], SW1:[1235,-800], J2:[1290,-45],
+    D1:[1135,-368], R4:[1040,-568], SW1:[1235,-800], J2:[1290,-45],
   };
   const compsRaw = await eda.pcb_PrimitiveComponent.get(await eda.pcb_PrimitiveComponent.getAllPrimitiveId());
   const comps = Array.isArray(compsRaw) ? compsRaw : [compsRaw];

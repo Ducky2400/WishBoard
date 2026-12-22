@@ -116,7 +116,7 @@
       "edge": "front",
       "keepout_mm": 2.0,
       "size_mm": [9.0, 7.5],
-      "provenance": {"type": "self", "ref": "示范板 examples/usb_c_3v3_breakout（板框 1500×1050mil）：J1 贴板上边、placement.rotation=180 使开口朝板上边/板外，本体 world y≈-253.8..+35.55mil 完整包进板框（上边 y=+50mil，前端距板边 14.45mil），R1/R2 紧邻焊盘行（y=-380mil）；新布局按左→右电源流 C1(515)→C2(605)→U1(710)→C4(830)→C3(920)→R3(990)+D1(1135)，R4 水平放在 SW1 上方 (1040,-635)，13 封装外廓零重叠、邻件间距 20.9–36.9mil；首轮自动布线漏连 B4A9 VBUS 与右侧外壳 GND 簇判 partial，人工 VBUS 底层绕行（y=-470）/外壳周界接地/右侧 GND 改底层（x870→y-955→SW1-4→x1460→J2-2 北侧）后二次 keep autoroute pass（813ms、飞线 0、DRC 0）"},
+      "provenance": {"type": "self", "ref": "示范板 examples/usb_c_3v3_breakout（板框 1500×1050mil）：J1 贴板上边、placement.rotation=180 使开口朝板上边/板外，本体 world y≈-253.8..+35.55mil 完整包进板框（上边 y=+50mil，前端距板边 14.45mil），R1/R2 紧邻焊盘行（y=-390，距 J1 外廓 47.5mil 便于细间距焊盘返修）；新布局按左→右电源流 C1(515)→C2(605)→U1(710)→C4(830)→C3(920)→R3(990)+D1(1135)，R4 水平上移到 SW1 上方 (1040,-620)（距 SW1 35.9mil 兼顾 SMT/返修），13 封装外廓零重叠、邻件间距 21.9–47.5mil；首轮自动布线漏连 B4A9 VBUS 与右侧外壳 GND 簇并出现 x=408 穿 Slot Region 支路判 partial，人工删槽孔支路/A1B12 沿 y=-278 绕回 pin4/VBUS 底层绕行（y=-470）/外壳周界接地/右侧 GND 改底层（x870→y-955→SW1-4→x1460→J2-2 北侧），R1/R2 位号下移 y=-530 避开底层 VBUS 蓝线后二次 keep autoroute pass（816ms、飞线 0、DRC 0）"},
       "verification": "L1"
     },
     {

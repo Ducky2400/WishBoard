@@ -80,7 +80,7 @@ wishboard qa export
 
 ### 可复现示范：`usb_c_3v3_breakout`
 
-第二块端到端验证板已沉淀在 [`examples/usb_c_3v3_breakout/`](examples/usb_c_3v3_breakout/README.md)：USB-C 16P 5V → 双 CC 5.1k → XC6206 3.3V → 10uF/100nF 滤波 → LED + 上拉按键 + 3V3/GND/BTN 排针（13 器件 / 7 网络，1500×1050mil）。原理图按功能分 3 块（输入与 CC / LDO 与滤波 / 指示·按键·排针）；PCB 上 USB-C 座旋转 180° 使开口朝板上边/板外，板框上边 `y=+50mil` 完整包住连接器本体（前端距板边约 14.45mil，不再出板）；布局按左→右电源流重排（10uF→100nF→LDO→100nF→10uF→负载，`R4` 移出夹缝水平放在 `SW1` 上方），13 个封装外廓零重叠、邻件间距 20.9–36.9mil。目录含 `board_ir.json`、`gen_board_ir.py`、`postroute_polish.py` 与实测记录：ERC 0/0、网表 7↔7 0 不符；首次自动布线漏连 USB-C 个别同网络焊盘并判 `partial`，人工补 VBUS 底层绕行/外壳地环/右侧 GND 底层绕行并重跑 `pass`（813ms、飞线 0、导线 127、总长 8346.22mil、DRC 0）；同时记录了“`validate_ir` 不查外廓重叠”“DRC 抓不到开关中心走线”“旋转 180° 器件的 J1/D1 位号倒置”等 4.1.128 实测限界与处理方式。
+第二块端到端验证板已沉淀在 [`examples/usb_c_3v3_breakout/`](examples/usb_c_3v3_breakout/README.md)：USB-C 16P 5V → 双 CC 5.1k → XC6206 3.3V → 10uF/100nF 滤波 → LED + 上拉按键 + 3V3/GND/BTN 排针（13 器件 / 7 网络，1500×1050mil）。原理图按功能分 3 块（输入与 CC / LDO 与滤波 / 指示·按键·排针）；PCB 上 USB-C 座旋转 180° 使开口朝板上边/板外，板框上边 `y=+50mil` 完整包住连接器本体（前端距板边约 14.45mil，不再出板）；布局按左→右电源流重排（10uF→100nF→LDO→100nF→10uF→负载，`R4` 移出夹缝水平上移到 `SW1` 上方），并按焊接/SMT 留返修空间（`R1/R2` 下移离 `J1` 47.5mil、`R4-SW1` 35.9mil），13 个封装外廓零重叠、邻件间距 21.9–47.5mil。目录含 `board_ir.json`、`gen_board_ir.py`、`postroute_polish.py` 与实测记录：ERC 0/0、网表 7↔7 0 不符；首次自动布线漏连 USB-C 个别同网络焊盘并判 `partial`，人工补 VBUS 底层绕行/外壳地环/右侧 GND 底层绕行并重跑 `pass`（816ms、飞线 0、导线 128、总长 8321.53mil、DRC 0）；同时记录了“`validate_ir` 不查外廓重叠”“DRC 抓不到开关中心走线/槽孔冲突”“旋转 180° 器件的 J1/D1 位号倒置”等 4.1.128 实测限界，以及焊接/SMT 工艺基线（见 `skill/references/pcb-playbook.md` 3.1 节）。
 
 ### 作为 MCP 侧车接入宿主
 

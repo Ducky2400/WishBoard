@@ -54,7 +54,7 @@
       },
       "placement": {
         "x": 231,
-        "y": -380,
+        "y": -390,
         "rotation": 90
       }
     },
@@ -71,7 +71,7 @@
       },
       "placement": {
         "x": 349,
-        "y": -380,
+        "y": -390,
         "rotation": 90
       },
       "attr_positions": {
@@ -233,7 +233,7 @@
       },
       "placement": {
         "x": 1040,
-        "y": -635,
+        "y": -620,
         "rotation": 0
       }
     },

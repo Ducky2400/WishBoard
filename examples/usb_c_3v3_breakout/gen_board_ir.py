@@ -16,12 +16,12 @@ comp_specs = [
     dict(key="R1", supplier="C23186", lib="0603WAF5101T5E",
          role="CC1 5.1k 下拉（0603）",
          sch=dict(x=120, y=545, rotation=0),
-         pcb=dict(x=231, y=-380, rotation=90)),
+         pcb=dict(x=231, y=-390, rotation=90)),
     dict(key="R2", supplier="C23186", lib="0603WAF5101T5E",
          role="CC2 5.1k 下拉（0603）",
          sch=dict(x=120, y=485, rotation=0),
          attr_positions={"Designator": {"x": 120, "y": 503}, "Name": {"x": 85, "y": 460}},
-         pcb=dict(x=349, y=-380, rotation=90)),
+         pcb=dict(x=349, y=-390, rotation=90)),
     dict(key="C1", supplier="C15850", lib="CL21A106KAYNNNE_C15850",
          role="VBUS 输入滤波 10uF 0805",
          sch=dict(x=465, y=560, rotation=270),
@@ -55,7 +55,7 @@ comp_specs = [
     dict(key="R4", supplier="C25804", lib="0603WAF1002T5E",
          role="按键上拉 10k 0603",
          sch=dict(x=950, y=520, rotation=270),
-         pcb=dict(x=1040, y=-635, rotation=0)),
+         pcb=dict(x=1040, y=-620, rotation=0)),
     dict(key="SW1", supplier="C10850", lib="6x6x7塑料头轻触开关",
          role="6x6 轻触按键（1/4 对角使用）",
          sch=dict(x=940, y=450, rotation=270),
@@ -94,10 +94,10 @@ for c in comp_specs:
 # SW1 rot270 anchor (940,450): pin1 (950,470), pin2 (950,430), pin3 (930,470), pin4 (930,430)
 # J2 rot0 anchor (1070,470): pin1 (1050,480), pin2 (1050,470), pin3 (1050,460)
 # PCB: J1 anchor (280,-165) rotation=180 => 开口朝板上边/板外，焊盘行朝板内 y=-262.4，
-#      外壳槽孔 y=-67.6/-232.2，R1/R2 紧邻焊盘行放在 y=-380。
+#      外壳槽孔 y=-67.6/-232.2，R1/R2 紧邻焊盘行放在 y=-390（与 J1 外廓留约 48mil 便于焊接/返修）。
 #      左→右信号流：C1(10uF,x515) → C2(100nF,x605) → U1(x710) → C4(100nF,x830) → C3(10uF,x920)，
-#      相邻外廓留 17–27mil 间隙；R3(x990)+D1(x1135) 间距 32mil；R4 横放在 SW1 上方 (1040,-635)
-#      与 SW1 外廓留约 21mil（旧布局 C2/U1 重叠、R4/SW1 仅 2.4mil）。
+#      相邻外廓留 22–37mil 间隙；R3(x990)+D1(x1135) 间距 33mil；R4 横放在 SW1 上方 (1040,-620)
+#      与 SW1 外廓留约 36mil（0.91mm，兼顾 SMT 贴装/返修；旧布局 C2/U1 重叠、R4/SW1 仅 2.4mil）。
 #      封装外廓（本体）在 rot180 后 world y 范围约 -253.8..+35.55mil（前端探出 0 边约 35.55mil）；
 #      板框上边向上扩到 y=+50（1500×1050mil），把 USB-C 本体完整包在板框内，前端距板边约 14.45mil，避免“出板”。
 
