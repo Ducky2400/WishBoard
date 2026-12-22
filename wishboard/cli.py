@@ -25,6 +25,7 @@ from .driver import (
     run_measure,
 )
 from .kb import list_blocks, load_rules
+from .layout import LayoutCheckError, check_pcb_file, resolve_pcb
 from .lceda import LcedaClient, LcedaError
 from .qa import QAError, QAService
 from .runstore import RunNotFoundError, RunStore
@@ -416,7 +417,42 @@ def cmd_lceda(args) -> int:
         if args.lceda_cmd == "close":
             _print(run_close(store, args.run))
             return 0
-    except (LcedaError, DriverError, CircuitError, json.JSONDecodeError) as exc:
+        if args.lceda_cmd == "layout-check":
+            rid = None
+            pcb_path = None
+            if args.pcb:
+                pcb_path = Path(args.pcb).expanduser().resolve()
+            if args.run or not pcb_path:
+                rid = store.resolve(args.run)
+                state = store.load_state(rid)
+                if pcb_path is None:
+                    pcb_path = resolve_pcb(state["workspace"], args.board)
+                    if pcb_path is None:
+                        raise LayoutCheckError(f"工作区 {state['workspace']} 下没有找到匹配的 pcb/*.epcb2")
+            report = check_pcb_file(pcb_path)
+            out_path = None
+            if args.out:
+                out_path = Path(args.out).expanduser().resolve()
+            elif rid:
+                out_path = store.run_dir(rid) / "artifacts" / "layout_check.json"
+            if out_path:
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+            if args.json:
+                _print(report)
+            else:
+                sm = report["summary"]
+                print(f"布局/DFA 检查: {sm['status'].upper()}  "
+                      f"(器件 {sm['components']}，丝印 {sm['strings']}，"
+                      f"fail {sm['fails']} / warn {sm['warns']})")
+                for c in report["checks"]:
+                    print(f"  {c['id']} {c['name']}: {c['status'].upper()}")
+                for f in report["findings"]:
+                    print(f"  [{f['severity'].upper()}] {f['code']}: {f['message']}")
+                if out_path:
+                    print(f"报告: {out_path}")
+            return 0 if report["ok"] else 1
+    except (LcedaError, DriverError, CircuitError, LayoutCheckError, json.JSONDecodeError) as exc:
         print(f"错误: {exc}", file=sys.stderr)
         return 1
     return 2
@@ -595,6 +631,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--run", default=None)
     s.set_defaults(func=cmd_lceda)
     s = l_sub.add_parser("close", help="关闭本次运行打开的 lceda-pro 会话")
+    s.add_argument("--run", default=None)
+    s.set_defaults(func=cmd_lceda)
+    s = l_sub.add_parser("layout-check", help="离线检查布局/DFA：重叠、间隙、板框、连接器贴边、丝印避让")
+    s.add_argument("--pcb", default=None, help="直接指定 .epcb2 文件（省略时从 --run 的工作区查找）")
+    s.add_argument("--board", default=None, help="PCB 名称过滤（工作区有多个 PCB 时）")
+    s.add_argument("--out", default=None, help="报告 JSON 输出路径（默认写 run 的 artifacts/layout_check.json）")
+    s.add_argument("--json", action="store_true", help="打印完整 JSON 报告")
     s.add_argument("--run", default=None)
     s.set_defaults(func=cmd_lceda)
 

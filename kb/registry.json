@@ -240,7 +240,7 @@
       ],
       "provenance": {
         "type": "self",
-        "ref": "示范板 examples/usb_c_3v3_breakout（home23 v4，收紧圆角矩形板框 x30..1485,y+50..-990、1455×1040mil≈37.0×26.4mm、radius=50mil≈1.27mm；v4 主链拉成 y=-460 水平中轴 C1(500)→C2(590)→U1(716)→C4(840)→C3(932)→R3(1055)→D1(1210)，R4(1060,-620) 在 SW1(1060,-800) 正上方，R1(CC1,x=320)/R2(CC2,x=236) 在 y=-390 按真实 CC 引脚对位（CC 顶层直连不交叉换层），邻件外廓间隙 26–43mil，其中 C2-U1 42.9mil、U1-C4 40.9mil≈1mm 返修通道、R1/R2 间 32mil，重叠 0；底层整面 GND 覆铜（copper_pours layer=2,inset=10,solid,GND_BOTTOM）+ 2 个 M2 NPTH 安装孔(87mil,(110,-890)/(1360,-890))；J1 rot180 开口朝板上边，板框上边 y=+50mil 包住本体，前端距边 14.45mil；postroute_polish 清掉自动 GND/VBUS 铜，VBUS 全顶层 24mil：B4A9 下到 y=-458→45°→(205,-477.5)→沿 R2/R1 下方到 (378.13,-477.5)→45°汇到 (435,-420.63)，A4B9 下到 y=-360.12→45°汇到同点→水平入 C1 pad1，再 C1→C2→U1；R1/R2 底部 GND 焊盘用 16mil 短线共享中间过孔 (278,-419.66)，其余 SMD GND 短桩+过孔入底层地，USB-C 后侧槽孔底层补线，8 个 GND 通孔焊盘设 Divergent 热焊盘；首轮 autoroute partial(1628ms,飞线24→1,导线102,过孔3,总长5161.66mil,DRC2，CC1/CC2 已顶层直连)，polish 后禁止二次 autoroute（旧版实测会多写 56 根冗余线、总长升到 6380.35mil），改用只读 lceda measure 得 pass 快照(飞线0,导线68,过孔10,总长3770.54mil,DRC0)，evidence ERC0/0、DRC0、网表7↔7 0不符；干净最终工程/预览在全新目录 exports/usb_c_3v3_breakout_v4/（旧 exports/usb_c_3v3_breakout/ 已作废）"
+        "ref": "示范板 examples/usb_c_3v3_breakout（USB-C 贴边/开口朝外、CC 下拉紧邻连接器、底层整面 GND 与安装孔布局；复现与实测见该目录 README 及 exports/usb_c_3v3_breakout_v4/）"
       },
       "verification": "L1"
     },

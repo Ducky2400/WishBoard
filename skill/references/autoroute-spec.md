@@ -24,7 +24,7 @@
 ```bash
 # 推荐：先建检查点 → 极速引擎 → 自动量测 → 分级
 wishboard lceda autoroute --mode keep --timeout 180
-# 推倒重布（会移除已有导线/过孔；仅用于试错回退后的重来）
+# 推倒重布（会移除已有导线/过孔；仅用于布线失败回退后的重来）
 wishboard lceda autoroute --mode remove
 # 覆盖线宽（JSON，单位 mil）
 wishboard lceda autoroute --widths '{"signal":10,"power_3v3":16,"gnd":16}'
@@ -105,8 +105,8 @@ MCP：`lceda.autoroute`（参数 `board` / `mode` / `timeout_s` / `widths` / `ch
 
 - **小样例（CLI_Smoke 副本）**：清空布线后飞线 5 条 → `ULTRA_FAST` 约 0.8s 完成（进度 2%→100%）→ 飞线回到 0；日志「已写回：过孔 8、导线 26」；实测过孔 8、导线 26、线宽 10–16mil；DRC `passed`；网络总长度下降（$1N4 1563→1242mil，GND 1536→1459mil）。只作样例，其他板仍按本规范实测分级。
 - **空骨架板**直接跑自动布线：作业 `failed`（`AUTO_ROUTE_FAILED`：未读到板框），驱动正确判 `failed` 并保留检查点与截图。
-- **第二块验证板 `examples/usb_c_3v3_breakout` v4**：13 器件 / 7 网络 / 圆角矩形板框 / 底层整面 GND 覆铜 + 2×M2 NPTH；首轮 `ULTRA_FAST` 判 **`partial`**（漏连多焊盘 VBUS，DRC 2 项含连接器槽孔间距/未连接，CC1/CC2 已顶层直连）。人工后处理重建底层 GND、VBUS 全顶层 24mil、GND 短桩+过孔与热焊盘后，禁止二次 autoroute，只读 `lceda measure` 得 **`pass`**（飞线 0、7/7 网络有长度、导线 68、过孔 10、总长 3770.54mil、DRC 0、8 个热焊盘回读 `Divergent`）；`lceda evidence` ERC 0/0、DRC 0、网表 7↔7 0 不符。完整坐标、后处理步骤和旧版二次 keep 的反面数据见 `examples/usb_c_3v3_breakout/README.md`。
-- **可迁移的判读要点**：① 官方自动布线只当**信号候选**，多焊盘同网络连通（VBUS、外壳地）和槽孔禁布要结合飞线/DRC + 放大图人工复核；② 电源主干和 GND 回流结合地平面完整性人工设计，低密度双面板常见「底层整面 GND、VBUS 顶层粗线」；③ 手工后处理后只读量测，不再 autoroute `keep`；④ 旋转 180° 位号、双面实心 GND 可读性、热焊盘持久性等布局/API 细节见 `examples/usb_c_3v3_breakout/README.md` 与 `lceda-api-notes.md`。
+- **示范板验证（`examples/usb_c_3v3_breakout` v4）**：13 器件 / 7 网络 / 圆角矩形板框 / 底层整面 GND 覆铜 + 2×M2 安装孔。首轮 `ULTRA_FAST` 判 **`partial`**（漏连多焊盘 VBUS，DRC 报未连接与连接器槽孔间距；CC1/CC2 已顶层直连）。人工后处理后禁止再跑 autoroute，只读 `lceda measure` 判 **`pass`**（飞线 0、7/7 网络有长度、DRC 0、热焊盘回读 `Divergent`）；`lceda evidence` 得 ERC 0、DRC 0、网表 7↔7 一致。完整数据、坐标与复现步骤见 `examples/usb_c_3v3_breakout/README.md`。
+- **可迁移的判读要点**：① 官方自动布线只当**信号候选**，多焊盘同网络连通（VBUS、外壳地）和槽孔禁布要结合飞线/DRC + 放大图人工复核；② 电源主干和 GND 回流结合地平面完整性人工设计，低密度双面板常见「底层整面 GND、VBUS 顶层粗线」；③ 手工后处理成稿后只读量测，不再跑 `autoroute --mode keep`；④ 旋转器件位号、双面实心 GND 可读性、热焊盘持久性等布局/API 细节见 `examples/usb_c_3v3_breakout/README.md` 与 `lceda-api-notes.md`。
 
 ## 7. 与其他规范的关系
 

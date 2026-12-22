@@ -18,7 +18,8 @@ WishBoard 是挂在主流 Agent 平台上的扩展套件，不是又一个画图
 |---|---|
 | `wishboard` 包：`lceda` 驱动（doctor / mode / open / invoke / session / doc / format validate） | ✅ 已实现（按官方 CLI 文档封装，子进程管道读取 JSON 信封） |
 | 结构化写入与最小电路闭环（`wishboard/circuit.py` + `driver.build_minimal`）：IR → 原理图 Source 写入（复杂页/功能分区可选块框与标题、显式 NC 支持；4 器件 `minimal_blinky` 不分块、13 器件示范板按功能分 3 块）→ ERC/网表对账 → PCB 导入/板框/布局 → 自动布线 | ✅ 已实现（4.1.128 实测 `minimal_blinky` 4 器件/3 网络 + 外部 IR 示范板 `usb_c_3v3_breakout` 13 器件/7 网络：ERC 0/0、网表 0 不符、自动布线 pass；参考工程校准见 `docs/reference-candis-s31.md`） |
-| 托管编排驱动（`wishboard/driver.py`）：工作区骨架 `.eprj3` 建工程、文档树与就绪等待、画布激活、ERC/DRC/网表自动取证、制造文件与渲染图导出、自动布线量化分级 | ✅ 已实现（4.1.128 实测校准；CLI `wishboard lceda init/build/tree/evidence/export/autoroute/measure/close`） |
+| 托管编排驱动（`wishboard/driver.py`）：工作区骨架 `.eprj3` 建工程、文档树与就绪等待、画布激活、ERC/DRC/网表自动取证、制造文件与渲染图导出、自动布线量化分级 | ✅ 已实现（4.1.128 实测校准；CLI `wishboard lceda init/build/tree/evidence/export/autoroute/measure/layout-check/close`） |
+| 离线布局/DFA 检查（`wishboard/layout.py`）：解析 `.epcb2`，查外廓重叠、邻件/返修间隙、旋转外廓越板框、连接器贴边/USB-C 开口、丝印越界/压焊盘/文字重叠 | ✅ 已实现（`wishboard lceda layout-check [--run ID | --pcb PATH]`，写 `artifacts/layout_check.json`，fail 退出码 1） |
 | 托管运行状态与事件时间线（`runs/<id>/events.jsonl`） | ✅ 已实现 |
 | 检查点快照 / 回滚 / 校验（`checkpoint`；回滚前自动关闭本次运行的 EDA 会话，避免编辑器反向覆盖） | ✅ 已实现 |
 | 看门狗（状态、工作区、检查点、事件流、可注入 EDA 探针） | ✅ 已实现 |
@@ -62,6 +63,7 @@ wishboard lceda build --ir board.json             # 外部 Agent/人给出的自
 wishboard lceda evidence      # ERC + PCB DRC + Protel2 网表比对 → 自动写入 D3 证据
 wishboard lceda autoroute     # 自动建 pre_autoroute 检查点 + 极速布线 + 量测分级（见 autoroute-spec.md）
 wishboard lceda measure       # 只读量测当前布线（不改铜，用于手工后处理后的最终指标）
+wishboard lceda layout-check  # 离线布局/DFA 检查：重叠/间隙/板框/连接器贴边/丝印避让 → artifacts/layout_check.json
 wishboard lceda export        # gerber.zip / BOM / 坐标 / 网表 / PDF / pcb.png / schematic.png + BOM 摘要
 
 # 7. 打开旁观驾驶舱（默认 http://127.0.0.1:8765/）

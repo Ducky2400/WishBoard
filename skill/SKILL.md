@@ -14,7 +14,7 @@ description: >-
 - 开始前先确认：`lceda-pro doctor`、`lceda-pro mode query`、`lceda-pro --help`。
 - 命令签名与设计文件字段一律用 `lceda-pro doc api` / `lceda-pro doc format` 查询当前版本，**不凭记忆写**；本 Skill 中的示例数值不是通用签名。
 - 官方 MCP（`lceda-pro --mcp stdio`）只暴露 3 个元工具：`lceda-pro.help`、`lceda-pro.discover`、`lceda-pro.call`；先 `discover` 查当前 class/method 与参数 schema，再 `call`。
-- 托管施工优先用 WishBoard 驱动：`wishboard lceda init/build/tree/evidence/export/autoroute/measure/close` 或 MCP `lceda.*`。它固化了打开/激活/等待/写入/对账/取证/导出/布线的可靠顺序；需要细粒度画图或排查 EDA 行为时，再读 `skill/references/lceda-api-notes.md`。
+- 托管施工优先用 WishBoard 驱动：`wishboard lceda init/build/tree/evidence/export/autoroute/measure/layout-check/close` 或 MCP `lceda.*`。它固化了打开/激活/等待/写入/对账/取证/导出/布线的可靠顺序；需要细粒度画图或排查 EDA 行为时，再读 `skill/references/lceda-api-notes.md`。
 - 结构化 IR 优先：内置最小电路 `wishboard lceda build --circuit minimal_blinky`；自定义 IR 用 `wishboard lceda build --ir board.json` 或 MCP `lceda.build {"ir": {...}}`（写前 `validate_ir`，写后强校验全引脚去向并做 ERC / 双边网表对账）。
 
 ## 施工原则
@@ -52,6 +52,7 @@ description: >-
 ## 质量证据（让规范可判定）
 
 - D3（ERC / PCB DRC / 网表比对）不要手填：画完/改完跑 `wishboard lceda evidence`（或 MCP `lceda.evidence`），驱动自动采集并写入 `verification.json`，同时落盘网表文件。
+- 布局/DFA 自动检查：摆好或改完布局后跑 `wishboard lceda layout-check`（离线读 `.epcb2`，写 `artifacts/layout_check.json`），核对 L1 外廓重叠、L2 邻件/返修间隙、L3 板框包住旋转外廓、L4 连接器贴边/USB-C 开口、L5 丝印越界/压焊盘/文字重叠；它不能替代 `pcb.png` 放大目视和真实 DRC。
 - D1/D2/D4/D5 核对完成后，调用 `qa.record`（或 `wishboard qa record evidence.json`）记录**实际采集到的结果**；字段对照见 `skill/references/checklists.md`。
 - 不虚构证据：没跑过的检查不填；证据只填实际读回的结果。
 - 导出制造文件与渲染图：`wishboard lceda export`（或 MCP `lceda.export`）→ `artifacts/`（`gerber.zip`、`bom.csv`、`pick_and_place.csv`、`pcb_netlist.net`、`pcb_doc.pdf`、`pcb.png`、`schematic.png`、可选 `pcb_3d.step`、`bom_summary.json`），PNG 同步进 `screenshots/`。
@@ -64,4 +65,4 @@ description: >-
 - 质量与交付：`qa.verify` · `qa.record` · `qa.diff` · `qa.export`
 - 知识库与规格：`kb.blocks` · `kb.rules` · `spec.card`
 
-> CLI 对应：`wishboard lceda init|build|tree|evidence|export|autoroute|measure|close`（`measure` 为 CLI 专用只读量测）。
+> CLI 对应：`wishboard lceda init|build|tree|evidence|export|autoroute|measure|layout-check|close`（`measure`、`layout-check` 为 CLI 专用只读工具）。
