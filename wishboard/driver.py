@@ -843,6 +843,44 @@ try {
     throw new Error('原理图页不是空的：v0 最小电路写入器只支持空骨架工程');
   }
 
+  // 图纸模板（A4 图框 + 标题栏）：系统库里是 DRAWING 类型特殊符号，按普通器件放置后隐藏自动分配的位号。
+  const sheetCfg = IR.schematic.sheet || null;
+  let sheet = null;
+  let titleBlock = null;
+  if (sheetCfg && sheetCfg.drawing_symbol) {
+    const rawList = await eda.lib_Device.search(sheetCfg.drawing_symbol, sysLibUuid, undefined, ELIB_SymbolType.DRAWING, 10, 1);
+    const list = Array.isArray(rawList) ? rawList : ((rawList && rawList.items) || []);
+    const exact = list.find(x => x && x.name === sheetCfg.drawing_symbol);
+    if (!exact) throw new Error('系统库找不到图纸模板：' + sheetCfg.drawing_symbol);
+    const placedSheet = must(await eda.sch_SourcePrimitiveComponent.add({
+      ...identity, libraryUuid: sysLibUuid, name: exact.name, x: 0, y: 0, rotation: 0,
+    }), '放置图纸模板 ' + sheetCfg.drawing_symbol);
+    try {
+      await eda.sch_SourcePrimitiveComponent.updateAttribute({
+        ...identity, primitiveId: placedSheet.primitiveId, key: 'Designator', keyVisible: false, valueVisible: false,
+      });
+    } catch (e) {}
+    sheet = { primitiveId: placedSheet.primitiveId, name: exact.name, designator: placedSheet.designator || null };
+    if (sheetCfg.show_title_block || sheetCfg.title_block) {
+      let ready = false;
+      for (let i = 0; i < 30; i++) {
+        try {
+          const pi = await eda.dmt_Schematic.getSchematicPageInfo(pages[0].uuid);
+          if (pi && pi.titleBlockData && Object.keys(pi.titleBlockData).length > 0) { ready = true; break; }
+        } catch (e) {}
+        await sleep(300);
+      }
+      if (!ready) throw new Error('图页明细表未就绪，无法写入标题栏');
+      const tbPatch = {};
+      for (const [key, item] of Object.entries(sheetCfg.title_block || {})) {
+        tbPatch[key] = { showTitle: !!item.showTitle, showValue: !!item.showValue, value: item.value };
+      }
+      const modified = await eda.dmt_Schematic.modifySchematicPageTitleBlock(sheetCfg.show_title_block !== false, tbPatch);
+      titleBlock = { modified: !!modified, patch: Object.keys(tbPatch) };
+    }
+  }
+  if (sheetCfg && !sheet) throw new Error('schematic.sheet 缺少 drawing_symbol');
+
   const resolveDevice = async (c) => {
     let lastErr = null;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -882,6 +920,14 @@ try {
     if (got.designator !== c.designator) throw new Error('位号不一致：期望 ' + c.designator + '，实际 ' + got.designator);
     const pins = {};
     for (const p of (got.pins || [])) pins[String(p.pinNumber)] = { x: p.x, y: p.y, pinName: p.pinName };
+    if (c.attr_positions && typeof c.attr_positions === 'object') {
+      for (const [key, pos] of Object.entries(c.attr_positions)) {
+        const ar = await eda.sch_SourcePrimitiveComponent.updateAttribute({
+          ...identity, primitiveId: got.primitiveId, key, x: pos.x, y: pos.y,
+        });
+        if (!ar || !ar.ok) throw new Error('调整属性位置失败 ' + c.designator + '.' + key + ': ' + JSON.stringify(ar));
+      }
+    }
     components.push({
       key: c.key || c.designator,
       designator: got.designator,
@@ -893,13 +939,23 @@ try {
     });
   }
 
-  // 实测：Source Wire.add 按调用分成独立导线组，跨组并网必须显式写同一 net。
+  // 实测：Source Wire.add 每次调用是独立导线组；单段连续折线直接接「引脚 ↔ 电源符号锚点 / 另一引脚」时
+  // 可不写 net（图上不重复显示网络名，网络名由电源符号或引脚决定）；需要显式命名/跨组并网时才写 net。
   const wires = [];
   for (const w of IR.schematic.wires) {
     const line = [];
     for (const pt of w.points) line.push(pt[0], pt[1]);
-    const res = must(await eda.sch_SourcePrimitiveWire.add({ ...identity, net: w.net, line }), '写导线 ' + w.net);
-    wires.push({ net: res.net, primitiveId: res.primitiveId, points: w.points });
+    const opts = { ...identity, line };
+    if (w.net) opts.net = w.net;
+    const res = must(await eda.sch_SourcePrimitiveWire.add(opts), '写导线 ' + (w.net || '（电源符号连接）'));
+    wires.push({ net: res.net || null, declaredNet: w.net || null, primitiveId: res.primitiveId, points: w.points });
+  }
+
+  const texts = [];
+  for (const t of (IR.schematic.texts || [])) {
+    const r = await eda.sch_SourcePrimitiveText.add({ ...identity, text: t.text, x: t.x, y: t.y, rotation: t.rotation || 0 });
+    if (!r || !r.ok) throw new Error('写图面注释失败 ' + t.text + ': ' + JSON.stringify(r));
+    texts.push({ text: t.text, x: t.x, y: t.y, primitiveId: (r.value && r.value.primitiveId) || null });
   }
 
   const flagTypes = {
@@ -926,6 +982,9 @@ try {
     pageUuid: pages[0].uuid,
     schematicUuid: schematics[0].uuid,
     identity,
+    sheet,
+    titleBlock,
+    texts,
     components,
     wires,
     flags,
@@ -1162,7 +1221,7 @@ class LcedaDriver:
             raise DriverError(
                 "原理图网表与 IR 不一致："
                 f"仅 IR 有={sch_cmp['only_sch']}，仅实际有={sch_cmp['only_pcb']}，内容不同={sch_cmp['differing']}；"
-                "常见原因是符号引脚坐标变化或导线未带显式网络名。PCB 未导入"
+                "常见原因是符号引脚坐标变化、导线未接到端点，或引脚↔电源符号的单段导线/跨组导线网络名不一致。PCB 未导入"
             )
 
         pcb_raw = self._invoke(

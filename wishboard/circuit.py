@@ -43,7 +43,8 @@ def minimal_blinky_ir() -> dict[str, Any]:
                 "role": "VCC/GND 电源输入排针",
                 "supplier_part": "C124375",
                 "library_name": "HDR-M_2.54_1x2P",
-                "schematic": {"x": 100, "y": 300, "rotation": 0},
+                "schematic": {"x": 260, "y": 480, "rotation": 0},
+                "attr_positions": {"Designator": {"x": 260, "y": 520}},
                 "placement": {"x": 130, "y": -300, "rotation": 90},
             },
             {
@@ -52,7 +53,9 @@ def minimal_blinky_ir() -> dict[str, Any]:
                 "role": "VCC 去耦电容 100nF 0603",
                 "supplier_part": "C14663",
                 "library_name": "CC0603KRX7R9BB104",
-                "schematic": {"x": 280, "y": 260, "rotation": 0},
+                # 270° 让 C1 竖放：1 脚 VCC 在上、2 脚 GND 在下（符合去耦电容习惯画法）
+                "schematic": {"x": 480, "y": 480, "rotation": 270},
+                "attr_positions": {"Designator": {"x": 505, "y": 480}},
                 "placement": {"x": 280, "y": -300, "rotation": 0},
             },
             {
@@ -61,7 +64,8 @@ def minimal_blinky_ir() -> dict[str, Any]:
                 "role": "LED 限流电阻 1kΩ 0603",
                 "supplier_part": "C21190",
                 "library_name": "0603WAF1001T5E",
-                "schematic": {"x": 280, "y": 340, "rotation": 0},
+                "schematic": {"x": 760, "y": 500, "rotation": 0},
+                "attr_positions": {"Designator": {"x": 760, "y": 520}},
                 "placement": {"x": 460, "y": -300, "rotation": 0},
             },
             {
@@ -70,7 +74,9 @@ def minimal_blinky_ir() -> dict[str, Any]:
                 "role": "红色 LED 0603（A→K）",
                 "supplier_part": "C2286",
                 "library_name": "KT-0603R",
-                "schematic": {"x": 360, "y": 340, "rotation": 180},
+                "schematic": {"x": 900, "y": 500, "rotation": 180},
+                # D1 的 Name（型号）默认位置会压到 LED 符号上，往下挪开；位号保持在上方
+                "attr_positions": {"Designator": {"x": 900, "y": 525}, "Name": {"x": 895, "y": 455}},
                 "placement": {"x": 630, "y": -300, "rotation": 180},
             },
         ],
@@ -81,21 +87,47 @@ def minimal_blinky_ir() -> dict[str, Any]:
             "LED_A": ["R1-2", "D1-1"],
         },
         "schematic": {
-            # 每个网络由「主干 + 支线」两段组成（Source API 要求每段显式写 net 才会跨组并网；
-            # 同时引脚只能落在导线端点上，不能落在折线中间拐点）。
-            # 每组电源只放 1 个电源符号，J1 的引脚用导线直接并入主干，避免重复的网络标签/电源符号。
+            # 按真实工程师习惯画 A4 图纸：
+            # - 每块功能单独成形，用短导线 + 就近 VCC/GND 电源符号，不拉横跨整页的长总线；
+            # - VCC/GND 导线不写 net，网络名由电源符号给出，避免每条线上重复显示网络文字；
+            # - 只有局部信号网络 LED_A 在导线上标一次网络名；
+            # - 每段导线都是一次连续折线：一端接器件引脚，另一端接电源符号锚点/另一引脚。
+            "sheet": {
+                "drawing_symbol": "Drawing-Symbol_A4",
+                "show_title_block": True,
+                "title_block": {
+                    # Size 是写页幅的专用 key；Version/Page Size 只显示值（标题文字由图框单元格提供），
+                    # 不要再给模板没有预置位置的字段（如 Name）赋值，否则会掉到图框外。
+                    "Size": {"showTitle": False, "showValue": False, "value": "A4"},
+                    "Page Size": {"showTitle": False, "showValue": False, "value": "A4"},
+                    "Version": {"showTitle": False, "showValue": False, "value": "V1.0"},
+                },
+            },
+            "texts": [
+                {"text": "5V 电源输入", "x": 196, "y": 590},
+                {"text": "VCC 去耦", "x": 456, "y": 590},
+                {"text": "100nF", "x": 504, "y": 458},
+                {"text": "LED 指示灯（1kΩ 限流）", "x": 696, "y": 575},
+            ],
             "wires": [
-                # VCC 主干：J1-1 → 绕 J1 上方 → R1-1；支线：C1-1 → 主干 (180,340) T 接点
-                {"net": "VCC", "points": [[80, 305], [60, 305], [60, 380], [180, 380], [180, 340], [260, 340]]},
-                {"net": "VCC", "points": [[260, 260], [180, 260], [180, 340]]},
-                # GND 主干：J1-2 → 绕 J1 下方 → D1-2；支线：C1-2 → 主干 (300,220) T 接点
-                {"net": "GND", "points": [[80, 295], [40, 295], [40, 220], [300, 220], [380, 220], [380, 340]]},
-                {"net": "GND", "points": [[300, 260], [300, 220]]},
-                {"net": "LED_A", "points": [[300, 340], [340, 340]]},
+                # J1 电源输入块（独立放置）：1 脚 → 上方 VCC 符号；2 脚 → 下方 GND 符号
+                {"points": [[240, 485], [200, 485], [200, 540]]},
+                {"points": [[240, 475], [200, 475], [200, 420]]},
+                # C1 去耦块：竖放，上端 VCC、下端 GND
+                {"points": [[480, 500], [480, 540]]},
+                {"points": [[480, 460], [480, 420]]},
+                # LED 支路：VCC → R1 →（单次标名 LED_A）→ D1 → GND
+                {"points": [[740, 500], [700, 500]]},
+                {"net": "LED_A", "points": [[780, 500], [880, 500]]},
+                {"points": [[920, 500], [960, 500], [960, 450]]},
             ],
             "power_flags": [
-                {"kind": "power", "net": "VCC", "x": 180, "y": 380, "rotation": 0},
-                {"kind": "ground", "net": "GND", "x": 40, "y": 220, "rotation": 0},
+                {"kind": "power", "net": "VCC", "x": 200, "y": 540, "rotation": 0},
+                {"kind": "ground", "net": "GND", "x": 200, "y": 420, "rotation": 0},
+                {"kind": "power", "net": "VCC", "x": 480, "y": 540, "rotation": 0},
+                {"kind": "ground", "net": "GND", "x": 480, "y": 420, "rotation": 0},
+                {"kind": "power", "net": "VCC", "x": 700, "y": 500, "rotation": 0},
+                {"kind": "ground", "net": "GND", "x": 960, "y": 450, "rotation": 0},
             ],
         },
     }
@@ -138,6 +170,14 @@ def validate_ir(ir: dict[str, Any]) -> list[str]:
             bad = {"Symbol", "SymbolName", "Device", "DeviceName", "Devices", "Footprint", "FootprintName", "Footprints", "Unique ID"} & set(c["properties"])
             if bad:
                 errors.append(f"{des or i}: properties 含保留键 {sorted(bad)}")
+        ap = c.get("attr_positions")
+        if ap is not None:
+            if not isinstance(ap, dict):
+                errors.append(f"{des or i}: attr_positions 必须是对象")
+            else:
+                for key, pos in ap.items():
+                    if not isinstance(pos, dict) or not all(isinstance(pos.get(a), (int, float)) for a in ("x", "y")):
+                        errors.append(f"{des or i}: attr_positions[{key}] 需要数值 x/y")
 
     nets = ir.get("nets")
     declared_nets: set[str] = set()
@@ -191,7 +231,8 @@ def validate_ir(ir: dict[str, Any]) -> list[str]:
                     errors.append(f"wires[{i}] 不是对象")
                     continue
                 net = w.get("net")
-                if net not in declared_nets:
+                # net 可省略：单段导线直接接引脚↔电源符号/引脚时由网络符号/引脚决定网络，不在导线上重复标名
+                if net is not None and net not in declared_nets:
                     errors.append(f"wires[{i}] 使用了未声明网络：{net!r}")
                 pts = w.get("points")
                 if not isinstance(pts, list) or len(pts) < 2 or any(
@@ -219,6 +260,30 @@ def validate_ir(ir: dict[str, Any]) -> list[str]:
                     errors.append(f"power_flags[{i}] 使用了未声明网络：{f.get('net')!r}")
                 if not all(isinstance(f.get(k), (int, float)) for k in ("x", "y")):
                     errors.append(f"power_flags[{i}] 需要数值 x/y")
+        sheet = sch.get("sheet")
+        if sheet is not None:
+            if not isinstance(sheet, dict):
+                errors.append("schematic.sheet 必须是对象")
+            elif not isinstance(sheet.get("drawing_symbol"), str) or not sheet.get("drawing_symbol", "").strip():
+                errors.append("schematic.sheet.drawing_symbol 必须是非空字符串（如 Drawing-Symbol_A4）")
+            tb = sheet.get("title_block")
+            if tb is not None:
+                if not isinstance(tb, dict):
+                    errors.append("schematic.sheet.title_block 必须是对象")
+                else:
+                    for key, item in tb.items():
+                        if not isinstance(item, dict) or not isinstance(item.get("showTitle"), bool) or not isinstance(item.get("showValue"), bool):
+                            errors.append(f"title_block[{key}] 需要布尔 showTitle/showValue")
+        texts = sch.get("texts")
+        if texts is not None:
+            if not isinstance(texts, list):
+                errors.append("schematic.texts 必须是数组")
+            else:
+                for i, t in enumerate(texts):
+                    if not isinstance(t, dict) or not isinstance(t.get("text"), str) or not t.get("text", "").strip():
+                        errors.append(f"texts[{i}] 缺少 text")
+                    elif not all(isinstance(t.get(k), (int, float)) for k in ("x", "y")):
+                        errors.append(f"texts[{i}] 需要数值 x/y")
     return errors
 
 

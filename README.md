@@ -90,7 +90,7 @@ wishboard qa export
 | `drive.checkpoint` / `drive.rollback` | 里程碑快照 / 回滚（回滚前自动关闭本次运行的 EDA 会话） |
 | `drive.pause` / `drive.set_grade` | 暂停或继续 / 设置可行性定级 A·B·C |
 | `lceda.init` / `lceda.tree` | 工作区骨架建工程并打开 headless 会话 / 读取板子·原理图·图页·PCB 文档树 |
-| `lceda.build` | 在空骨架工程上按结构化 IR 自动写入最小电路（`minimal_blinky`）：原理图器件/显式网络名导线/电源符号 → 写后 ERC + 网表对账 → 导入 PCB、建板框并布局；同时落盘 `artifacts/circuit_ir.json` 与 `build.json` |
+| `lceda.build` | 在空骨架工程上按结构化 IR 自动写入最小电路（`minimal_blinky`）：A4 图纸/标题栏、原理图器件与分区短导线/就近电源符号/图面注释 → 写后 ERC + 网表对账 → 导入 PCB、建板框并布局；同时落盘 `artifacts/circuit_ir.json` 与 `build.json` |
 | `lceda.evidence` | 自动采集 ERC + PCB DRC + Protel2 网表比对并写入 D3 证据 |
 | `lceda.export` | 导出 Gerber/BOM/坐标/网表/PDF/可选 STEP 与 `pcb.png` / `schematic.png`（同步 `screenshots/`），解析 BOM 摘要 |
 | `lceda.autoroute` | 按规范调用极速自动布线：检查点 + 轮询/取消 + 飞线/DRC/线长/过孔/线宽量测 + `pass/partial/failed` 分级 + 截图 |

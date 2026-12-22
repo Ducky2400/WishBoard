@@ -63,15 +63,16 @@
 ## 4. 写入纪律
 
 - 优先用批量 Source API；单次 `invoke` 分批 20–25 个器件/对象，大段脚本写成文件走 `--code-file`。
-- **结构化 IR 优先**：能从零自动画的场景，先形成 `wishboard/circuit.py` 同构的 IR（器件立创料号+库内名称、期望网络表、导线折线、板框/布局），由驱动统一写入并在写后对账；内置最小范式为 `minimal_blinky`，CLI：`wishboard lceda build --circuit minimal_blinky`（MCP `lceda.build`）。
+- **结构化 IR 优先**：能从零自动画的场景，先形成 `wishboard/circuit.py` 同构的 IR（器件立创料号+库内名称、期望网络表、可选显式 `net` 的导线、电源符号、A4 图纸与标题栏、图面注释、属性文字位置、板框/布局），由驱动统一写入并在写后对账；内置最小范式为 `minimal_blinky`，CLI：`wishboard lceda build --circuit minimal_blinky`（MCP `lceda.build`）。
 - `invoke` 的 JS 代码必须**顶层 `return`**；用 `(async () => { ... })()` 作为表达式会得到空 `value`（实测坑）。
 - 写完、读回或跑 ERC 前：先激活原理图页（`dmt_EditorControl.openDocument(pageUuid)` → `waitForDocumentReady(tabId, 30000)`），再 `SCH_Document.waitForAllDocsConsistent()`；需要落盘时再等 `waitForPersistReady`。
 - **Source API 写入要点（4.1.128 实测）**：
   - `SCH_SourcePrimitiveComponent.add` 的 `projectId` 取 `DMT_Project.getCurrentProjectInfo().uuid`，`libraryUuid` 取 `LIB_LibrariesList.getSystemLibraryUuid()`，`name` 用 `LIB_Device.searchByProperties({supplierId}, …, 5, 1)` 返回项的 `name`；同一立创料号可能返回多个候选（如 C124375），**必须按库内名称精确匹配**再放置。
-  - **导线跨组并网坑**：`SCH_SourcePrimitiveWire.add` 每次调用是独立导线组，两个组只在端点几何相接不会自动并网（T 型、拐角、延长线都会被 ERC 报悬空）。必须给每段导线显式传同一 `net`（`{identity, net, line}`），或把整条连续路径写成单次折线；不同网络严禁让导线交叉/重叠。T 型交点用坐标对齐的独立段 + 同一 `net`。
-  - **引脚必须是导线组端点**：器件引脚落在某条折线的中间途经点/拐点不算连接（4.1.128 实测：C1 两个引脚落在长折线拐点上，Protel2 网表直接缺 C1）。3 引脚及以上网络的标准画法：**主干导线**两端接两颗引脚、中间留一个坐标对齐的 T 接点，**支线导线**一端接第三颗引脚、另一端接该 T 接点，两段显式写同一 `net`；引脚多时按同样方式挂支线。
-  - **少出重复网络标签/电源符号**：每个网络只放 **1 个**电源符号（放在主干折线的拐点上，锚点即连接点）；不要再给每个分支各放一组电源符号。布局时让连接器引脚朝向绕线一侧（如 J1 朝左，VCC 主干从上方绕、GND 主干从下方走），可避免导线交叉；多引脚网络尽量控制为「一条主干 + 最少支线」，每条导线组会各显示一次网络名，组数越少图上文字越干净。
-  - 电源/地符号用 `SCH_SourcePrimitiveComponent.addNetFlag({type, net, x, y, rotation})`，枚举写全称 `ESCH_SourcePrimitiveComponentNetFlagType.POWER` / `.GROUND`；锚点就是连接点，优先放在主干拐点，避免长导线穿过器件符号。
+  - **图纸与标题栏（4.1.128 实测）**：不要留空图纸。用 `lib_Device.search('Drawing-Symbol_A4', sysLibUuid, undefined, ELIB_SymbolType.DRAWING, 10, 1)` 找到系统库图纸符号，再用 `sch_SourcePrimitiveComponent.add({projectId, schematicName, pageName, libraryUuid, name:'Drawing-Symbol_A4', x:0, y:0})` 放置；它会自动分配 `U1`，用 `sch_SourcePrimitiveComponent.updateAttribute({...identity, primitiveId, key:'Designator', keyVisible:false, valueVisible:false})` 隐藏。放完等 `dmt_Schematic.getSchematicPageInfo(pageUuid)` 的 `titleBlockData` 非空后，用 `dmt_Schematic.modifySchematicPageTitleBlock(true, patch)` 写标题栏。**坑**：`Version` / `Page Size` 等字段写 `value` 时 `showTitle` 和 `showValue` 都传 `false`——标题栏单元格仍会显示值；若传 `showValue:true`（或 `showTitle:true`）会在图框外多渲染一遍“V1.0 / A4 / Version : …”杂字。`Size` 是写页幅的专用 key（A4=1170×825，单位 10mil）；不要给模板没有预置位置的字段（如 `Name`）赋值，否则会掉到图框外。
+  - **人画图布局**：按功能分块（如 J1 输入 / C1 去耦 / R1+D1 指示灯），块间留白、横平竖直；每块用短导线 + 就近电源符号，**不要把 VCC/GND 拉成横跨整页的长总线**。连接器可单独成块放在一侧。可用 `sch_SourcePrimitiveText.add({projectId, schematicName, pageName, text, x, y})` 加功能块注释与元件值（如 `100nF`）；属性文字压到符号时用 `sch_SourcePrimitiveComponent.updateAttribute({...identity, primitiveId, key:'Designator'|'Name', x, y})` 挪开（`x/y` 为图页绝对坐标）。
+  - **导线跨组并网坑**：`SCH_SourcePrimitiveWire.add` 每次调用是独立导线组，两个组只在端点几何相接不会自动并网（T 型、拐角、延长线都会被 ERC 报悬空）。**引脚必须落在导线组端点上**，落在折线中间途经点/拐点不算连接（实测 C1 引脚落在长折线拐点会导致 Protel2 网表缺 C1）。
+  - **网络名显示（实测）**：只有传入 `net` 时才会把网络名写到导线上（位置取首段中点，竖直导线会旋转 90°）。**单段连续折线直接连接「引脚 ↔ 电源符号锚点」或「引脚 ↔ 引脚」时不要传 `net`**：实测网表仍按电源符号/引脚正确并网，且图上不会重复出现 VCC/GND 文字；局部信号网络（如 `LED_A`）才显式写一次 `net`。只有确实需要跨导线组做 T 型连接时，才给两段显式传同一 `net`；能用“分块 + 电源符号”解决的，优先用分块画法。
+  - 电源/地符号用 `SCH_SourcePrimitiveComponent.addNetFlag({type, net, x, y, rotation})`，枚举写全称 `ESCH_SourcePrimitiveComponentNetFlagType.POWER` / `.GROUND`；锚点就是连接点，放在短导线末端（如 J1 上方/下方、R1 左侧、D1 右侧下方），不要穿过器件符号。
   - 器件默认属性（不传 `properties`）能保留库自带 Value/Name（如 `1kΩ`、`100nF`）；不要随意覆盖 `Value/Name`，否则可能增加 `ATTRMATCHCODE` 类警告。库默认属性仍可能带 1 条非阻塞 `ATTRMATCHCODE` 警告，按 warning 记录原因即可。
   - 写后等 `waitForPersistReady` 再留约 1.2s；先以**读回引脚坐标 + Protel2 网表逐引脚对账**为准，再看图，不要靠“看起来接上了”。
 - **网表必须在激活原理图页后读取**：`SCH_Netlist.getNetlist('Protel2')` 在 PCB 激活时可能返回空字符串（实测）；读取失败时用 `SCH_ManufactureData.getNetlistFile('name','Protel2')` 兜底。

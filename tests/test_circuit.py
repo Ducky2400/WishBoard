@@ -20,13 +20,25 @@ def test_minimal_blinky_ir_is_valid_and_complete():
     refs = [ref for pins in ir["nets"].values() for ref in pins]
     assert len(refs) == len(set(refs)) == 8
     assert {ref.split("-")[0] for ref in refs} == {"J1", "C1", "R1", "D1"}
-    # 每段导线都为水平/垂直，且都使用已声明网络
+    # 每段导线都为水平/垂直；显式写的网络名必须在声明网络里（电源符号短导线可不写 net，避免重复标名）
+    named_wires = [w for w in ir["schematic"]["wires"] if w.get("net") is not None]
+    assert [w["net"] for w in named_wires] == ["LED_A"]
     for wire in ir["schematic"]["wires"]:
-        assert wire["net"] in ir["nets"]
+        if wire.get("net") is not None:
+            assert wire["net"] in ir["nets"]
         for a, b in zip(wire["points"], wire["points"][1:]):
             assert a[0] == b[0] or a[1] == b[1]
-    # 电源/地符号落在对应网络上
-    assert {f["net"] for f in ir["schematic"]["power_flags"]} == {"VCC", "GND"}
+    # 电源/地符号按功能块就近放置，全部落在对应网络上
+    flags = ir["schematic"]["power_flags"]
+    assert {f["net"] for f in flags} == {"VCC", "GND"}
+    assert sum(1 for f in flags if f["net"] == "VCC") == 3
+    assert sum(1 for f in flags if f["net"] == "GND") == 3
+    # 必须配置图纸模板与标题栏，并带功能块注释
+    sheet = ir["schematic"]["sheet"]
+    assert sheet["drawing_symbol"] == "Drawing-Symbol_A4"
+    assert sheet["show_title_block"] is True
+    assert sheet["title_block"]["Size"]["value"] == "A4"
+    assert len(ir["schematic"]["texts"]) >= 1
     # 器件名与立创料号对应
     assert {c["supplier_part"] for c in ir["components"]} == {"C124375", "C14663", "C21190", "C2286"}
     # 默认不覆盖库属性（避免 ATTRMATCHCODE 警告）
