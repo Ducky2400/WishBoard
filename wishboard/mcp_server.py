@@ -144,10 +144,11 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "lceda.build",
-        "description": "在空骨架工程上按结构化 IR 自动写原理图（显式网络名导线 + 电源符号）、从原理图导入 PCB、建板框并布局；写后用 ERC 与原理图/PCB 网表逐项对账，失败即报错。当前内置 minimal_blinky。",
+        "description": "在空骨架工程上按结构化 IR 自动写原理图（显式网络名导线 + 电源符号）、从原理图导入 PCB、建板框并布局；写前先 validate_ir，写后用全引脚去向强校验、ERC 与原理图/PCB 网表逐项对账，失败即报错。可传 `ir` 对象画自定义电路（与 `circuit` 二选一；IR schema 见 `wishboard/circuit.py` 与 `minimal_blinky` 示例），缺省走内置 `minimal_blinky`。",
         "inputSchema": _schema({
             "run_id": _RUN,
-            "circuit": {"type": "string", "enum": ["minimal_blinky"], "default": "minimal_blinky"},
+            "circuit": {"type": "string", "enum": ["minimal_blinky"], "description": "内置电路（与 ir 二选一；都不传时默认 minimal_blinky）"},
+            "ir": {"type": "object", "description": "外部电路 IR 对象（与 circuit 二选一）。fields: version=1, id/title/description, board.outline_mil, components[]（designator/supplier_part/library_name/schematic/placement/attr_positions）, nets{}, schematic{sheet,blocks,texts,no_connects,wires,power_flags}；先按 wishboard.circuit.validate_ir 规则自检。"},
             "board": {"type": "string", "description": "PCB 名称（可选，默认第一块 PCB）"},
             "checkpoint": {"type": "boolean", "default": True, "description": "写入前是否创建 pre_build 检查点"},
         }),
@@ -258,9 +259,14 @@ class WishBoardMCP:
         if name == "lceda.init":
             return run_init(self.store, rid, name=args.get("name"))
         if name == "lceda.build":
+            circuit = args.get("circuit")
+            ir = args.get("ir")
+            if ir is not None and circuit:
+                raise ValueError("circuit 与 ir 只能二选一")
             return run_build(
                 self.store, rid,
-                circuit=str(args.get("circuit") or "minimal_blinky"),
+                circuit=str(circuit) if circuit else None,
+                ir=ir,
                 board=args.get("board"),
                 checkpoint=bool(args.get("checkpoint", True)),
             )

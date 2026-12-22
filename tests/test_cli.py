@@ -91,6 +91,29 @@ def test_cli_spec_flow(tmp_path):
     assert data["ready_to_generate"] is True
 
 
+def test_cli_build_ir_validation_and_conflict(tmp_path):
+    home = tmp_path / ".wb"
+    p = _cli(home, "run", "start", "--title", "IR 参数校验", "--wish", "测试外部 IR 入口")
+    assert p.returncode == 0, p.stderr
+
+    bad_ir = tmp_path / "bad_ir.json"
+    bad_ir.write_text(json.dumps({"version": 1, "id": "bad", "components": [], "nets": {}, "schematic": {}}), encoding="utf-8")
+    p = _cli(home, "lceda", "build", "--ir", str(bad_ir))
+    assert p.returncode == 1
+    assert "电路 IR 校验失败" in p.stderr
+    assert "尚未打开 lceda-pro 会话" not in p.stderr
+
+    bad_json = tmp_path / "bad.json"
+    bad_json.write_text("{oops", encoding="utf-8")
+    p = _cli(home, "lceda", "build", "--ir", str(bad_json))
+    assert p.returncode == 1
+    assert "不是合法 JSON" in p.stderr
+
+    p = _cli(home, "lceda", "build", "--ir", str(bad_ir), "--circuit", "minimal_blinky")
+    assert p.returncode == 1
+    assert "只能二选一" in p.stderr
+
+
 def test_cli_doctor_reports_missing_lceda(tmp_path):
     home = tmp_path / ".wb"
     env = dict(os.environ)

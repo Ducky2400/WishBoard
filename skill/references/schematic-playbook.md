@@ -65,7 +65,7 @@
 ## 4. 写入纪律
 
 - 优先用批量 Source API；单次 `invoke` 分批 20–25 个器件/对象，大段脚本写成文件走 `--code-file`。
-- **结构化 IR 优先**：能从零自动画的场景，先形成 `wishboard/circuit.py` 同构的 IR（器件立创料号+库内名称、期望网络表、可选显式 `net` 的导线、电源符号、A4 图纸与标题栏、可选功能块外框/标题 `blocks`、图面注释 `texts`、未用引脚 `no_connects`、属性文字位置、板框/布局），由驱动统一写入并在写后对账；内置最小范式为 `minimal_blinky`（简单测试电路，`blocks=[]`），CLI：`wishboard lceda build --circuit minimal_blinky`（MCP `lceda.build`）。
+- **结构化 IR 优先**：能从零自动画的场景，先形成 `wishboard/circuit.py` 同构的 IR（器件立创料号+库内名称、期望网络表、可选显式 `net` 的导线、电源符号、A4 图纸与标题栏、可选功能块外框/标题 `blocks`、图面注释 `texts`、未用引脚 `no_connects`、属性文字位置、板框/布局），由驱动统一写入并在写后对账；内置最小范式为 `minimal_blinky`（简单测试电路，`blocks=[]`），CLI：`wishboard lceda build --circuit minimal_blinky`；自定义 IR：`wishboard lceda build --ir board.json`（MCP `lceda.build` 传 `ir` 对象），写前先 `validate_ir`，写后仍走全引脚去向强校验、ERC 与原理图/PCB 网表逐项对账。
 - `invoke` 的 JS 代码必须**顶层 `return`**；用 `(async () => { ... })()` 作为表达式会得到空 `value`（实测坑）。
 - 写完、读回或跑 ERC 前：先激活原理图页（`dmt_EditorControl.openDocument(pageUuid)` → `waitForDocumentReady(tabId, 30000)`），再 `SCH_Document.waitForAllDocsConsistent()`；需要落盘时再等 `waitForPersistReady`。
 - **Source API 写入要点（4.1.128 实测）**：

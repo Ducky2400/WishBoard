@@ -1,14 +1,36 @@
 import copy
+import json
 
 import pytest
 
 from wishboard.circuit import (
     CircuitError,
     expected_pin_net_map,
+    load_ir_file,
     minimal_blinky_ir,
     require_valid,
     validate_ir,
 )
+
+
+def test_load_ir_file_reports_clear_errors(tmp_path):
+    good = tmp_path / "board.json"
+    good.write_text(json.dumps(minimal_blinky_ir(), ensure_ascii=False), encoding="utf-8")
+    loaded = load_ir_file(good)
+    assert loaded["id"] == "minimal_blinky"
+
+    bad_json = tmp_path / "bad.json"
+    bad_json.write_text("{not json", encoding="utf-8")
+    with pytest.raises(CircuitError, match="不是合法 JSON"):
+        load_ir_file(bad_json)
+
+    not_obj = tmp_path / "list.json"
+    not_obj.write_text("[1, 2]", encoding="utf-8")
+    with pytest.raises(CircuitError, match="顶层必须是 JSON 对象"):
+        load_ir_file(not_obj)
+
+    with pytest.raises(CircuitError, match="无法读取 IR 文件"):
+        load_ir_file(tmp_path / "missing.json")
 
 
 def test_minimal_blinky_ir_is_valid_and_complete():

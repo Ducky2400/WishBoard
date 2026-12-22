@@ -14,7 +14,7 @@ description: >-
 - 开始前先确认：`lceda-pro doctor`、`lceda-pro mode query`、`lceda-pro --help`。
 - 命令签名与设计文件字段一律用 `lceda-pro doc api` / `lceda-pro doc format` 查询当前版本，不凭记忆写。
 - 官方 MCP（`lceda-pro --mcp stdio`）只暴露 3 个元工具：`lceda-pro.help`、`lceda-pro.discover`、`lceda-pro.call`；先 `discover` 当前 class/method 与参数 schema，再用 `lceda-pro.call` 调用，不要凭空拼方法名。
-- 托管施工优先用 WishBoard 驱动（`wishboard lceda init/build/tree/evidence/export/autoroute/close` 或 MCP `lceda.*`），它固化了实测通过的打开/激活/等待/写入/对账/取证/导出/布线顺序；需要细粒度画图时再用 `lceda-pro invoke` 写 Source API。空骨架最小电路闭环可直接 `wishboard lceda build --circuit minimal_blinky`（写原理图 → 写后 ERC/网表对账 → 导入 PCB/板框/布局）。
+- 托管施工优先用 WishBoard 驱动（`wishboard lceda init/build/tree/evidence/export/autoroute/close` 或 MCP `lceda.*`），它固化了实测通过的打开/激活/等待/写入/对账/取证/导出/布线顺序；需要细粒度画图时再用 `lceda-pro invoke` 写 Source API。空骨架最小电路闭环可直接 `wishboard lceda build --circuit minimal_blinky`；自己生成的结构化 IR 用 `wishboard lceda build --ir board.json` 或 MCP `lceda.build {"ir": {...}}`（写前会先 `validate_ir`，写后仍强校验全引脚去向并做 ERC/双边网表对账）。
 
 ## 施工原则
 

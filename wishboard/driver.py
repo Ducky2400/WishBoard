@@ -1695,21 +1695,40 @@ def run_export(store: RunStore, run_id: str | None = None, board: str | None = N
     return res
 
 
-def run_build(store: RunStore, run_id: str | None = None, circuit: str = "minimal_blinky",
-              board: str | None = None, checkpoint: bool = True) -> dict:
-    """在本次运行的空骨架工程上写入内置最小电路，并做写后 netlist/ERC 对账。"""
+def run_build(store: RunStore, run_id: str | None = None, circuit: str | None = None,
+              board: str | None = None, checkpoint: bool = True, ir: dict | None = None,
+              ir_source: str | None = None) -> dict:
+    """按结构化 IR 在本次运行的空骨架工程上写入原理图，并做写后 netlist/ERC 对账。
+
+    IR 可来自外部（`ir` 参数，CLI `--ir` / MCP `ir`）或内置 `minimal_blinky`；无论来源，
+    写入前都先经 `validate_ir`，写入后由驱动做全引脚去向强校验、ERC 与双边网表对账。
+    """
+    if ir is not None:
+        if circuit:
+            raise DriverError("circuit 与 ir 只能二选一")
+        if not isinstance(ir, dict):
+            raise DriverError("ir 必须是 JSON 对象")
+        try:
+            ir = require_valid(ir)
+        except CircuitError as exc:
+            raise DriverError(str(exc)) from exc
+        source_note = f"自定义 IR（{ir_source}）" if ir_source else "自定义 IR"
+    else:
+        circuit = circuit or "minimal_blinky"
+        if circuit != "minimal_blinky":
+            raise DriverError(f"未知的内置电路：{circuit}（当前支持：minimal_blinky；也可用 --ir / ir 传入外部 IR）")
+        ir = minimal_blinky_ir()
+        errors = validate_ir(ir)
+        if errors:
+            raise DriverError("内置电路 IR 校验失败：" + "；".join(errors))
+        source_note = f"内置 `{circuit}`"
+
     rid, _state, sid = _run_session(store, run_id)
-    if circuit != "minimal_blinky":
-        raise DriverError(f"未知的内置电路：{circuit}（当前支持：minimal_blinky）")
-    ir = minimal_blinky_ir()
-    errors = validate_ir(ir)
-    if errors:
-        raise DriverError("内置电路 IR 校验失败：" + "；".join(errors))
     ckpt_name = None
     if checkpoint:
         try:
             ckpt_name = CheckpointManager(store).create(
-                rid, label="pre_build", note="最小电路写入前（空骨架）"
+                rid, label="pre_build", note=f"{source_note} 写入前（空骨架）"
             )["name"]
         except CheckpointError:
             ckpt_name = None
@@ -1730,8 +1749,9 @@ def run_build(store: RunStore, run_id: str | None = None, circuit: str = "minima
             "mismatches": 0,
         },
     }, rid)
+    ir_label = str(ir.get("id") or ("minimal_blinky" if circuit else "custom"))
     msg = (
-        f"已按 IR `{circuit}` 写入原理图：{len(ir['components'])} 器件/{len(ir['nets'])} 网络，"
+        f"已按 IR `{ir_label}` 写入原理图：{len(ir['components'])} 器件/{len(ir['nets'])} 网络，"
         f"ERC {res['erc']['errors']} 错/{res['erc']['warnings']} 警告；"
         f"PCB 已导入并布局 {len(res['pcb'].get('placed') or [])} 器件"
     )

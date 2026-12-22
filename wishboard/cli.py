@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import __version__
 from .checkpoint import CheckpointError, CheckpointManager
+from .circuit import CircuitError, load_ir_file
 from .config import home_dir
 from .driver import (
     DriverError,
@@ -384,9 +385,13 @@ def cmd_lceda(args) -> int:
             _print(LcedaDriver().wait_project_ready(str(sid), settle_ms=0, wait_ms=8000))
             return 0
         if args.lceda_cmd == "build":
+            if args.ir and args.circuit:
+                raise DriverError("--ir 与 --circuit 只能二选一")
+            ir = load_ir_file(args.ir) if args.ir else None
             res = run_build(
-                store, args.run, circuit=args.circuit, board=args.board,
-                checkpoint=not args.no_checkpoint,
+                store, args.run, circuit=args.circuit, ir=ir,
+                ir_source=str(Path(args.ir)) if args.ir else None,
+                board=args.board, checkpoint=not args.no_checkpoint,
             )
             _print(res)
             return 0
@@ -407,7 +412,7 @@ def cmd_lceda(args) -> int:
         if args.lceda_cmd == "close":
             _print(run_close(store, args.run))
             return 0
-    except (LcedaError, DriverError, json.JSONDecodeError) as exc:
+    except (LcedaError, DriverError, CircuitError, json.JSONDecodeError) as exc:
         print(f"错误: {exc}", file=sys.stderr)
         return 1
     return 2
@@ -556,8 +561,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = l_sub.add_parser("tree", help="读取当前工程文档树（板子/原理图/图页/PCB）")
     s.add_argument("--run", default=None)
     s.set_defaults(func=cmd_lceda)
-    s = l_sub.add_parser("build", help="按结构化 IR 在空骨架上自动写入最小电路、导入 PCB、建板框并布局")
-    s.add_argument("--circuit", choices=["minimal_blinky"], default="minimal_blinky", help="内置电路（默认 minimal_blinky）")
+    s = l_sub.add_parser("build", help="按结构化 IR 在空骨架上自动写入电路、导入 PCB、建板框并布局")
+    s.add_argument("--circuit", choices=["minimal_blinky"], default=None, help="内置电路（缺省且未给 --ir 时用 minimal_blinky）")
+    s.add_argument("--ir", metavar="PATH", default=None, help="外部电路 IR JSON 文件路径（与 --circuit 二选一）")
     s.add_argument("--board", default=None, help="PCB 名称（可选，默认第一块 PCB）")
     s.add_argument("--no-checkpoint", action="store_true", help="写入前不创建 pre_build 检查点")
     s.add_argument("--run", default=None)

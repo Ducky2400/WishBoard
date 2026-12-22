@@ -55,7 +55,8 @@ wishboard checkpoint create schematic_built --note "原理图首版"
 wishboard checkpoint list
 
 # 5.5 最小电路自动闭环（v0 已实测：空骨架 → 写原理图 → 导入 PCB/板框/布局）
-wishboard lceda build --circuit minimal_blinky   # 自动建 pre_build 检查点，写后 ERC + 原理图/PCB 网表逐项对账
+wishboard lceda build --circuit minimal_blinky   # 内置示例：自动建 pre_build 检查点，写后 ERC + 原理图/PCB 网表逐项对账
+wishboard lceda build --ir board.json             # 外部 Agent/人给出的自定义 IR：先 validate_ir 再走同一写入与对账链路
 
 # 6. 自动取证 / 自动布线 / 导出（含渲染图，智能体看图自检）
 wishboard lceda evidence      # ERC + PCB DRC + Protel2 网表比对 → 自动写入 D3 证据
@@ -90,7 +91,7 @@ wishboard qa export
 | `drive.checkpoint` / `drive.rollback` | 里程碑快照 / 回滚（回滚前自动关闭本次运行的 EDA 会话） |
 | `drive.pause` / `drive.set_grade` | 暂停或继续 / 设置可行性定级 A·B·C |
 | `lceda.init` / `lceda.tree` | 工作区骨架建工程并打开 headless 会话 / 读取板子·原理图·图页·PCB 文档树 |
-| `lceda.build` | 在空骨架工程上按结构化 IR 自动写入最小电路（`minimal_blinky`）：A4 图纸/标题栏、原理图器件与短导线/就近电源符号、轻量说明文字（简单测试电路不画块框；复杂页 IR 可选 `blocks` 框/标题）、未用引脚显式 NC → 写后 ERC + 网表对账 → 导入 PCB、建板框并布局；同时落盘 `artifacts/circuit_ir.json` 与 `build.json` |
+| `lceda.build` | 在空骨架工程上按结构化 IR 自动写入电路（内置 `minimal_blinky` 或外部 `ir` 对象）：先 `validate_ir`；写入 A4 图纸/标题栏、原理图器件与短导线/就近电源符号、轻量说明文字（简单测试电路不画块框；复杂页 IR 可选 `blocks` 框/标题）、未用引脚显式 NC → 写后全引脚去向强校验、ERC 与原理图/PCB 网表对账 → 导入 PCB、建板框并布局；同时落盘 `artifacts/circuit_ir.json` 与 `build.json`。CLI 对应 `wishboard lceda build --ir board.json` |
 | `lceda.evidence` | 自动采集 ERC + PCB DRC + Protel2 网表比对并写入 D3 证据 |
 | `lceda.export` | 导出 Gerber/BOM/坐标/网表/PDF/可选 STEP 与 `pcb.png` / `schematic.png`（同步 `screenshots/`），解析 BOM 摘要 |
 | `lceda.autoroute` | 按规范调用极速自动布线：检查点 + 轮询/取消 + 飞线/DRC/线长/过孔/线宽量测 + `pass/partial/failed` 分级 + 截图 |

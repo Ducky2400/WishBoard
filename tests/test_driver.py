@@ -513,3 +513,24 @@ def test_run_build_writes_ir_and_events(store, run_with_ws, monkeypatch):
     assert any(e["kind"] == "lceda_build" for e in events)
     with pytest.raises(DriverError, match="未知的内置电路"):
         run_build(store, rid, circuit="nope", checkpoint=False)
+
+    # 外部 IR：写入前校验、写后落盘自定义 IR，事件按 IR id 记录
+    custom = minimal_blinky_ir()
+    custom["id"] = "external_blinky"
+    custom["title"] = "外部 IR 测试"
+    res2 = run_build(store, rid, ir=custom, ir_source="board.json", checkpoint=False)
+    assert res2["ir_id"] == "external_blinky"
+    saved_custom = json.loads((art / "circuit_ir.json").read_text(encoding="utf-8"))
+    assert saved_custom["id"] == "external_blinky"
+    events2 = store.read_events(rid)
+    assert any("external_blinky" in e.get("message", "") for e in events2)
+
+    # 非法外部 IR：在创建检查点/打开会话前直接报错，不写文件不碰 EDA
+    bad_ir = minimal_blinky_ir()
+    bad_ir["nets"]["VCC"] = ["J1-1"]  # 少于 2 个引脚
+    with pytest.raises(DriverError, match="电路 IR 校验失败"):
+        run_build(store, rid, ir=bad_ir, checkpoint=True)
+    with pytest.raises(DriverError, match="二选一"):
+        run_build(store, rid, circuit="minimal_blinky", ir=minimal_blinky_ir(), checkpoint=False)
+    with pytest.raises(DriverError, match="ir 必须是 JSON 对象"):
+        run_build(store, rid, ir=["not", "an", "object"], checkpoint=False)

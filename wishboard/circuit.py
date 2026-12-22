@@ -12,6 +12,8 @@ v0 只内置一个实测通过的最小电路（blinky：2P 排针 + 去耦电�
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 IR_VERSION = 1
@@ -335,6 +337,22 @@ def validate_ir(ir: dict[str, Any]) -> list[str]:
                         errors.append(f"no_connects 重复：{ref}")
                     seen_nc.add(ref)
     return errors
+
+
+def load_ir_file(path: str | Path) -> dict[str, Any]:
+    """从 JSON 文件读取外部电路 IR；文件读取失败或 JSON 非法时抛出 CircuitError。"""
+    p = Path(path)
+    try:
+        raw = p.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise CircuitError(f"无法读取 IR 文件 {p}：{exc}") from exc
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise CircuitError(f"IR 文件 {p} 不是合法 JSON：{exc}") from exc
+    if not isinstance(data, dict):
+        raise CircuitError(f"IR 文件 {p} 顶层必须是 JSON 对象")
+    return data
 
 
 def require_valid(ir: dict[str, Any]) -> dict[str, Any]:

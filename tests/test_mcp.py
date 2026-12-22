@@ -45,6 +45,8 @@ def test_mcp_initialize_list_and_tools(tmp_path):
         {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "qa.verify", "arguments": {}}},
         {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "lceda.close", "arguments": {}}},
         {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "lceda.tree", "arguments": {}}},
+        {"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "lceda.build", "arguments": {"ir": {"version": 1, "id": "bad"}}}},
+        {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "lceda.build", "arguments": {"circuit": "minimal_blinky", "ir": {"version": 1}}}},
     ]
     res = _run_mcp(home, msgs)
     # initialize
@@ -87,9 +89,17 @@ def test_mcp_initialize_list_and_tools(tmp_path):
     # lceda.close：没有打开会话时安全返回 closed=False
     closed = json.loads(res[12]["result"]["content"][0]["text"])
     assert closed["closed"] is False
+    build_tool = next(t for t in res[2]["result"]["tools"] if t["name"] == "lceda.build")
+    assert {"circuit", "ir", "board", "checkpoint"} <= set(build_tool["inputSchema"]["properties"])
+    assert "ir" in build_tool["description"]
     # lceda.tree：没有会话时报错而不是假装成功
     assert res[13]["result"]["isError"] is True
     assert "lceda.init" in res[13]["result"]["content"][0]["text"]
+    # lceda.build 外部 IR：先校验 IR，错误信息直指校验失败而不是先要求初始化会话
+    assert res[14]["result"]["isError"] is True
+    assert "电路 IR 校验失败" in res[14]["result"]["content"][0]["text"]
+    assert res[15]["result"]["isError"] is True
+    assert "只能二选一" in res[15]["result"]["content"][0]["text"]
 
 
 def test_mcp_without_run_returns_error(tmp_path):
