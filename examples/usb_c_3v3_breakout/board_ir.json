@@ -1,0 +1,969 @@
+{
+  "version": 1,
+  "id": "usb_c_3v3_breakout",
+  "title": "USB-C 5V 转 3.3V 小系统验证板",
+  "description": "USB-C 16P 5V 输入（CC 5.1k×2 受电识别）→ XC6206 3.3V LDO → 3.3V 指示灯、按键上拉与 1x3P 测试排针；含多电源域、显式 NC 与自动布线验证。",
+  "board": {
+    "name": "Board1",
+    "outline_mil": {
+      "x": 0,
+      "y": 0,
+      "width": 1500,
+      "height": 1000,
+      "line_width": 10
+    }
+  },
+  "components": [
+    {
+      "key": "J1",
+      "designator": "J1",
+      "role": "USB-C 16P 5V 输入（CC 5.1k 受电识别）",
+      "supplier_part": "C165948",
+      "library_name": "TYPE-C-31-M-12",
+      "schematic": {
+        "x": 285,
+        "y": 520,
+        "rotation": 0
+      },
+      "placement": {
+        "x": 280,
+        "y": -165,
+        "rotation": 0
+      },
+      "attr_positions": {
+        "Designator": {
+          "x": 283,
+          "y": 612
+        },
+        "Name": {
+          "x": 283,
+          "y": 432
+        }
+      }
+    },
+    {
+      "key": "R1",
+      "designator": "R1",
+      "role": "CC1 5.1k 下拉（0603）",
+      "supplier_part": "C23186",
+      "library_name": "0603WAF5101T5E",
+      "schematic": {
+        "x": 135,
+        "y": 545,
+        "rotation": 0
+      },
+      "placement": {
+        "x": 231,
+        "y": -430,
+        "rotation": 90
+      }
+    },
+    {
+      "key": "R2",
+      "designator": "R2",
+      "role": "CC2 5.1k 下拉（0603）",
+      "supplier_part": "C23186",
+      "library_name": "0603WAF5101T5E",
+      "schematic": {
+        "x": 135,
+        "y": 485,
+        "rotation": 0
+      },
+      "placement": {
+        "x": 349,
+        "y": -430,
+        "rotation": 90
+      },
+      "attr_positions": {
+        "Designator": {
+          "x": 135,
+          "y": 503
+        },
+        "Name": {
+          "x": 100,
+          "y": 460
+        }
+      }
+    },
+    {
+      "key": "C1",
+      "designator": "C1",
+      "role": "VBUS 输入滤波 10uF 0805",
+      "supplier_part": "C15850",
+      "library_name": "CL21A106KAYNNNE_C15850",
+      "schematic": {
+        "x": 360,
+        "y": 560,
+        "rotation": 270
+      },
+      "placement": {
+        "x": 580,
+        "y": -490,
+        "rotation": 270
+      }
+    },
+    {
+      "key": "C2",
+      "designator": "C2",
+      "role": "VBUS 输入高频滤波 100nF 0603",
+      "supplier_part": "C86004",
+      "library_name": "GRM188R11C104KA01D",
+      "schematic": {
+        "x": 425,
+        "y": 560,
+        "rotation": 270
+      },
+      "placement": {
+        "x": 670,
+        "y": -490,
+        "rotation": 270
+      }
+    },
+    {
+      "key": "U1",
+      "designator": "U1",
+      "role": "3.3V LDO 200mA（SOT-23-3）",
+      "supplier_part": "C5446",
+      "library_name": "XC6206P332MR-G_C5446",
+      "schematic": {
+        "x": 560,
+        "y": 560,
+        "rotation": 0
+      },
+      "placement": {
+        "x": 700,
+        "y": -400,
+        "rotation": 0
+      },
+      "attr_positions": {
+        "Name": {
+          "x": 560,
+          "y": 508
+        }
+      }
+    },
+    {
+      "key": "C3",
+      "designator": "C3",
+      "role": "3.3V 输出滤波 10uF 0805",
+      "supplier_part": "C15850",
+      "library_name": "CL21A106KAYNNNE_C15850",
+      "schematic": {
+        "x": 700,
+        "y": 560,
+        "rotation": 270
+      },
+      "placement": {
+        "x": 850,
+        "y": -490,
+        "rotation": 270
+      }
+    },
+    {
+      "key": "C4",
+      "designator": "C4",
+      "role": "3.3V 输出高频滤波 100nF 0603",
+      "supplier_part": "C86004",
+      "library_name": "GRM188R11C104KA01D",
+      "schematic": {
+        "x": 765,
+        "y": 560,
+        "rotation": 270
+      },
+      "placement": {
+        "x": 940,
+        "y": -490,
+        "rotation": 270
+      }
+    },
+    {
+      "key": "R3",
+      "designator": "R3",
+      "role": "LED 限流 1k 0603",
+      "supplier_part": "C21190",
+      "library_name": "0603WAF1001T5E",
+      "schematic": {
+        "x": 890,
+        "y": 660,
+        "rotation": 0
+      },
+      "placement": {
+        "x": 1000,
+        "y": -300,
+        "rotation": 0
+      }
+    },
+    {
+      "key": "D1",
+      "designator": "D1",
+      "role": "红色 LED 0603（A→K）",
+      "supplier_part": "C2286",
+      "library_name": "KT-0603R",
+      "schematic": {
+        "x": 970,
+        "y": 660,
+        "rotation": 180
+      },
+      "placement": {
+        "x": 1115,
+        "y": -300,
+        "rotation": 180
+      },
+      "attr_positions": {
+        "Designator": {
+          "x": 970,
+          "y": 685
+        },
+        "Name": {
+          "x": 965,
+          "y": 615
+        }
+      }
+    },
+    {
+      "key": "R4",
+      "designator": "R4",
+      "role": "按键上拉 10k 0603",
+      "supplier_part": "C25804",
+      "library_name": "0603WAF1002T5E",
+      "schematic": {
+        "x": 920,
+        "y": 520,
+        "rotation": 270
+      },
+      "placement": {
+        "x": 930,
+        "y": -625,
+        "rotation": 270
+      }
+    },
+    {
+      "key": "SW1",
+      "designator": "SW1",
+      "role": "6x6 轻触按键（1/4 对角使用）",
+      "supplier_part": "C10850",
+      "library_name": "6x6x7塑料头轻触开关",
+      "schematic": {
+        "x": 910,
+        "y": 450,
+        "rotation": 270
+      },
+      "placement": {
+        "x": 1060,
+        "y": -800,
+        "rotation": 0
+      },
+      "attr_positions": {
+        "Designator": {
+          "x": 850,
+          "y": 460
+        },
+        "Name": {
+          "x": 805,
+          "y": 350
+        }
+      }
+    },
+    {
+      "key": "J2",
+      "designator": "J2",
+      "role": "1x3P 2.54mm 排针：3V3 / GND / BTN",
+      "supplier_part": "C124376",
+      "library_name": "B-2100S03P-A110",
+      "schematic": {
+        "x": 1020,
+        "y": 450,
+        "rotation": 0
+      },
+      "placement": {
+        "x": 1290,
+        "y": -100,
+        "rotation": 0
+      },
+      "attr_positions": {
+        "Designator": {
+          "x": 1025,
+          "y": 475
+        },
+        "Name": {
+          "x": 990,
+          "y": 390
+        }
+      }
+    }
+  ],
+  "nets": {
+    "VBUS_5V": [
+      "J1-A4B9",
+      "J1-B4A9",
+      "C1-1",
+      "C2-1",
+      "U1-3"
+    ],
+    "GND": [
+      "J1-A1B12",
+      "J1-B1A12",
+      "J1-1",
+      "J1-2",
+      "J1-3",
+      "J1-4",
+      "R1-1",
+      "R2-1",
+      "C1-2",
+      "C2-2",
+      "U1-1",
+      "C3-2",
+      "C4-2",
+      "D1-2",
+      "SW1-4",
+      "J2-2"
+    ],
+    "VOUT_3V3": [
+      "U1-2",
+      "C3-1",
+      "C4-1",
+      "R3-1",
+      "R4-1",
+      "J2-1"
+    ],
+    "USB_CC1": [
+      "J1-A5",
+      "R1-2"
+    ],
+    "USB_CC2": [
+      "J1-B5",
+      "R2-2"
+    ],
+    "LED_A": [
+      "R3-2",
+      "D1-1"
+    ],
+    "BTN": [
+      "R4-2",
+      "SW1-1",
+      "J2-3"
+    ]
+  },
+  "schematic": {
+    "sheet": {
+      "drawing_symbol": "Drawing-Symbol_A4",
+      "show_title_block": true,
+      "title_block": {
+        "Size": {
+          "showTitle": false,
+          "showValue": false,
+          "value": "A4"
+        },
+        "Page Size": {
+          "showTitle": false,
+          "showValue": false,
+          "value": "A4"
+        },
+        "Version": {
+          "showTitle": false,
+          "showValue": false,
+          "value": "V1.0"
+        }
+      }
+    },
+    "blocks": [],
+    "texts": [
+      {
+        "text": "USB-C 5V 输入",
+        "x": 235,
+        "y": 660
+      },
+      {
+        "text": "CC 5.1k×2",
+        "x": 45,
+        "y": 605
+      },
+      {
+        "text": "输入滤波 10uF + 100nF",
+        "x": 310,
+        "y": 670
+      },
+      {
+        "text": "3.3V LDO（XC6206，200mA）",
+        "x": 460,
+        "y": 675
+      },
+      {
+        "text": "输出滤波 10uF + 100nF",
+        "x": 650,
+        "y": 670
+      },
+      {
+        "text": "3.3V 指示灯（1kΩ 限流）",
+        "x": 830,
+        "y": 715
+      },
+      {
+        "text": "按键上拉",
+        "x": 805,
+        "y": 595
+      },
+      {
+        "text": "轻触开关",
+        "x": 805,
+        "y": 575
+      },
+      {
+        "text": "3P 排针 3V3/GND/BTN",
+        "x": 960,
+        "y": 350
+      }
+    ],
+    "no_connects": [
+      "J1-B8",
+      "J1-B7",
+      "J1-A6",
+      "J1-A7",
+      "J1-B6",
+      "J1-A8",
+      "SW1-2",
+      "SW1-3"
+    ],
+    "wires": [
+      {
+        "points": [
+          [
+            250,
+            575
+          ],
+          [
+            190,
+            575
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            250,
+            465
+          ],
+          [
+            190,
+            465
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            250,
+            565
+          ],
+          [
+            150,
+            565
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            250,
+            475
+          ],
+          [
+            150,
+            475
+          ]
+        ]
+      },
+      {
+        "net": "USB_CC2",
+        "points": [
+          [
+            250,
+            485
+          ],
+          [
+            155,
+            485
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            115,
+            485
+          ],
+          [
+            85,
+            485
+          ]
+        ]
+      },
+      {
+        "net": "USB_CC1",
+        "points": [
+          [
+            250,
+            545
+          ],
+          [
+            155,
+            545
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            115,
+            545
+          ],
+          [
+            85,
+            545
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            360,
+            580
+          ],
+          [
+            360,
+            610
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            360,
+            540
+          ],
+          [
+            360,
+            510
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            425,
+            580
+          ],
+          [
+            425,
+            610
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            425,
+            540
+          ],
+          [
+            425,
+            510
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            520,
+            560
+          ],
+          [
+            485,
+            560
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            600,
+            580
+          ],
+          [
+            635,
+            580
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            600,
+            540
+          ],
+          [
+            635,
+            540
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            700,
+            580
+          ],
+          [
+            700,
+            610
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            700,
+            540
+          ],
+          [
+            700,
+            510
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            765,
+            580
+          ],
+          [
+            765,
+            610
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            765,
+            540
+          ],
+          [
+            765,
+            510
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            840,
+            660
+          ],
+          [
+            870,
+            660
+          ]
+        ]
+      },
+      {
+        "net": "LED_A",
+        "points": [
+          [
+            910,
+            660
+          ],
+          [
+            950,
+            660
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            990,
+            660
+          ],
+          [
+            1030,
+            660
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            920,
+            540
+          ],
+          [
+            920,
+            575
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            900,
+            430
+          ],
+          [
+            870,
+            430
+          ],
+          [
+            870,
+            405
+          ]
+        ]
+      },
+      {
+        "net": "GND",
+        "points": [
+          [
+            320,
+            495
+          ],
+          [
+            320,
+            485
+          ],
+          [
+            320,
+            475
+          ],
+          [
+            320,
+            465
+          ],
+          [
+            320,
+            430
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            1000,
+            460
+          ],
+          [
+            1000,
+            485
+          ]
+        ]
+      },
+      {
+        "points": [
+          [
+            1000,
+            450
+          ],
+          [
+            960,
+            450
+          ]
+        ]
+      },
+      {
+        "net": "BTN",
+        "points": [
+          [
+            920,
+            500
+          ],
+          [
+            920,
+            470
+          ],
+          [
+            940,
+            470
+          ],
+          [
+            940,
+            440
+          ],
+          [
+            1000,
+            440
+          ]
+        ]
+      }
+    ],
+    "power_flags": [
+      {
+        "kind": "ground",
+        "net": "GND",
+        "x": 190,
+        "y": 575,
+        "rotation": 180
+      },
+      {
+        "kind": "ground",
+        "net": "GND",
+        "x": 190,
+        "y": 465,
+        "rotation": 0
+      },
+      {
+        "kind": "power",
+        "net": "VBUS_5V",
+        "x": 150,
+        "y": 565,
+        "rotation": 0
+      },
+      {
+        "kind": "power",
+        "net": "VBUS_5V",
+        "x": 150,
+        "y": 475,
+        "rotation": 180
+      },
+      {
+        "kind": "ground",
+        "net": "GND",
+        "x": 320,
+        "y": 430,
+        "rotation": 0
+      },
+      {
+        "kind": "ground",
+        "net": "GND",
+        "x": 85,
+        "y": 485,
+        "rotation": 180
+      },
+      {
+        "kind": "ground",
+        "net": "GND",
+        "x": 85,
+        "y": 545,
+        "rotation": 180
+      },
+      {
+        "kind": "power",
+        "net": "VBUS_5V",
+        "x": 360,
+        "y": 610,
+        "rotation": 0
+      },
+      {
+        "kind": "ground",
+        "net": "GND",
+        "x": 360,
+        "y": 510,
+        "rotation": 0
+      },
+      {
+        "kind": "power",
+        "net": "VBUS_5V",
+        "x": 425,
+        "y": 610,
+        "rotation": 0
+      },
+      {
+        "kind": "ground",
+        "net": "GND",
+        "x": 425,
+        "y": 510,
+        "rotation": 0
+      },
+      {
+        "kind": "power",
+        "net": "VBUS_5V",
+        "x": 485,
+        "y": 560,
+        "rotation": 0
+      },
+      {
+        "kind": "power",
+        "net": "VOUT_3V3",
+        "x": 635,
+        "y": 580,
+        "rotation": 0
+      },
+      {
+        "kind": "ground",
+        "net": "GND",
+        "x": 635,
+        "y": 540,
+        "rotation": 0
+      },
+      {
+        "kind": "power",
+        "net": "VOUT_3V3",
+        "x": 700,
+        "y": 610,
+        "rotation": 0
+      },
+      {
+        "kind": "ground",
+        "net": "GND",
+        "x": 700,
+        "y": 510,
+        "rotation": 0
+      },
+      {
+        "kind": "power",
+        "net": "VOUT_3V3",
+        "x": 765,
+        "y": 610,
+        "rotation": 0
+      },
+      {
+        "kind": "ground",
+        "net": "GND",
+        "x": 765,
+        "y": 510,
+        "rotation": 0
+      },
+      {
+        "kind": "power",
+        "net": "VOUT_3V3",
+        "x": 840,
+        "y": 660,
+        "rotation": 0
+      },
+      {
+        "kind": "ground",
+        "net": "GND",
+        "x": 1030,
+        "y": 660,
+        "rotation": 0
+      },
+      {
+        "kind": "power",
+        "net": "VOUT_3V3",
+        "x": 920,
+        "y": 575,
+        "rotation": 0
+      },
+      {
+        "kind": "ground",
+        "net": "GND",
+        "x": 870,
+        "y": 405,
+        "rotation": 0
+      },
+      {
+        "kind": "power",
+        "net": "VOUT_3V3",
+        "x": 1000,
+        "y": 485,
+        "rotation": 0
+      },
+      {
+        "kind": "ground",
+        "net": "GND",
+        "x": 960,
+        "y": 450,
+        "rotation": 180
+      }
+    ]
+  }
+}
