@@ -11,7 +11,7 @@
 
 ### 原理图（→ 检查点 `schematic_built`）
 - [ ] 网络命名表、位号段已统一；位号无重复；跨页用网络标签或端口；短导线直接接电源符号/引脚时不重复标网名
-- [ ] 每个功能块有蓝色外框 + 紫色标题（IR `schematic.blocks`，`validate_ir` 检查宽高与标题）；标题不压电源符号/位号；单页过密（> 50 个带位号器件或 > 3 块）已拆页或说明
+- [ ] 复杂页每个功能块有蓝色外框 + 紫色标题（IR `schematic.blocks`，`validate_ir` 检查宽高与标题），标题不压电源符号/位号；简单测试电路不强行分块（`blocks=[]`）；单页过密（> 50 个带位号器件或 > 3 块）已拆页或说明；无临时探测器件
 - [ ] 电源树每路有来源、电压、电流估算、去耦电容
 - [ ] 适用时：USB-C 双 CC 5.1kΩ 下拉；锂电充电管理电路；I2C 上拉（整条总线一组）且地址无冲突
 - [ ] 未用引脚已处理（NC / 接固定电平），无未解释悬空输入；IR `schematic.no_connects` 已逐脚列明且与网络不冲突（`validate_ir` 检查）；驱动写后会核对库器件全部真实引脚均有去向（缺一个即报错，不导入 PCB）
@@ -21,7 +21,7 @@
 - [ ] 激活每个原理图页并等待画布一致后跑 `SCH_Drc.check(true,false,true)`；`fatalError/error` 计错，`warn` 单列
 - [ ] `wishboard lceda evidence`（或 `lceda.evidence`）自动写入 `erc.errors` / `erc.warnings` / 逐页统计
 - [ ] ERC 0 errors；warnings 逐条说明或修掉
-- [ ] 导出 `schematic.png` 并目视自检（块框/紫色标题、分区、位号、网络标签不过量、连接、未用脚红 X、图框）
+- [ ] 导出 `schematic.png` 并目视自检（复杂页块框/紫色标题、简单电路自然排布不加框、位号、网络标签不过量、连接、未用脚红 X、图框）
 
 ### 布局（→ 检查点 `pcb_placed`）
 - [ ] 器件数、网络数与原理图一致（迁移后先核对再继续）
@@ -118,7 +118,7 @@ MCP 侧车：`lceda.init` / `lceda.tree` / `lceda.evidence` / `lceda.export` / `
 | 规范位置 | 内容 | 对应自动检查 |
 |---|---|---|
 | `skill/SKILL.md` | 施工纪律（查文档、写后等屏障、分批、读回 value、失败回退、看效果再收工、自动布线按规范） | 看门狗 + Q1/Q4；纪律靠模型遵守 |
-| `references/schematic-playbook.md` | 原理图版面、功能块框/紫色标题、显式 NC、逐块画法、ERC 修复、PNG 自检 | `circuit.validate_ir`（`blocks`/`no_connects` 结构）+ D1 + D3(`erc`) + 目视记录 |
+| `references/schematic-playbook.md` | 原理图版面、复杂页可选块框/紫色标题、显式 NC、逐块画法、ERC 修复、PNG 自检 | `circuit.validate_ir`（`blocks`/`no_connects` 结构）+ D1 + D3(`erc`) + 目视记录 |
 | `references/pcb-playbook.md` | 结构先行、布局、去耦距离目标、网络类线宽、地缝合、DRC、导出与渲染图自检 | D2 + D3(`drc`/`netlist`) + D4(`bom`) + 目视记录 |
 | `docs/reference-candis-s31.md` | 立创·Candis-ESP32S31 官方开发板参考校准（9 页原理图/6 层 PCB 实测指标与局限） | 经验阈值被 `schematic-playbook` / `pcb-playbook` / 本清单引用；不直接作为自动规则 |
 | `references/autoroute-spec.md` | 自动布线参数/轮询取消、衡量口径、分级与回退、视觉自检清单 | `autoroute.*` 实测摘要 + `artifacts/autoroute.json`；不替代 D3 |

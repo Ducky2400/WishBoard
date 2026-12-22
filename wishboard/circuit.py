@@ -103,16 +103,13 @@ def minimal_blinky_ir() -> dict[str, Any]:
                     "Version": {"showTitle": False, "showValue": False, "value": "V1.0"},
                 },
             },
-            "blocks": [
-                # 功能块外框与紫色粗体标题：按参考工程（立创·Candis-ESP32S31 开发板）的 A4 人画图习惯，
-                # 每块一个蓝色矩形框，标题放在框内左上角，避免只靠文字浮在图面上。
-                {"x": 160, "y": 385, "width": 190, "height": 240, "title": "5V 电源输入"},
-                {"x": 430, "y": 385, "width": 150, "height": 240, "title": "VCC 去耦"},
-                {"x": 670, "y": 385, "width": 340, "height": 240, "title": "LED 指示灯（1kΩ 限流）"},
-            ],
+            "blocks": [],
             "texts": [
-                # 仅保留元件值说明；块标题由 blocks.title 统一生成，避免重复文字与压住电源符号
+                # 简单测试电路不画功能块外框/大标题，只保留轻量说明文字，避免空洞和重复分块
+                {"text": "5V 电源输入", "x": 196, "y": 590},
+                {"text": "VCC 去耦", "x": 456, "y": 590},
                 {"text": "100nF", "x": 504, "y": 458},
+                {"text": "LED 指示灯（1kΩ 限流）", "x": 696, "y": 575},
             ],
             "no_connects": [],
             "wires": [

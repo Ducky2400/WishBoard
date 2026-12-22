@@ -33,16 +33,15 @@ def test_minimal_blinky_ir_is_valid_and_complete():
     assert {f["net"] for f in flags} == {"VCC", "GND"}
     assert sum(1 for f in flags if f["net"] == "VCC") == 3
     assert sum(1 for f in flags if f["net"] == "GND") == 3
-    # 必须配置图纸模板与标题栏，并按参考人画图规范放功能块外框/标题与注释
+    # 简单测试电路不强制分块：不生成 blocks，但保留 A4 图纸/标题栏与必要说明文字
     sheet = ir["schematic"]["sheet"]
     assert sheet["drawing_symbol"] == "Drawing-Symbol_A4"
     assert sheet["show_title_block"] is True
     assert sheet["title_block"]["Size"]["value"] == "A4"
-    blocks = ir["schematic"]["blocks"]
-    assert [b["title"] for b in blocks] == ["5V 电源输入", "VCC 去耦", "LED 指示灯（1kΩ 限流）"]
-    assert all(b["width"] > 0 and b["height"] > 0 for b in blocks)
+    assert ir["schematic"]["blocks"] == []
     assert ir["schematic"]["no_connects"] == []
     assert len(ir["schematic"]["texts"]) >= 1
+    assert not any(c["designator"] == "J2" for c in ir["components"])
     # 器件名与立创料号对应
     assert {c["supplier_part"] for c in ir["components"]} == {"C124375", "C14663", "C21190", "C2286"}
     # 默认不覆盖库属性（避免 ATTRMATCHCODE 警告）
