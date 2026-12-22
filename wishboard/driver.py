@@ -1108,11 +1108,31 @@ try {
   if (extra.length) throw new Error('PCB 导入后出现未声明器件：' + extra.join(', '));
 
   const o = IR.board.outline_mil;
-  const poly = eda.pcb_MathPolygon.createPolygon(['R', o.x, o.y, o.width, o.height, 0, 0]);
+  let poly;
+  let polyPoints = null;
+  if (Array.isArray(o.points) && o.points.length >= 3) {
+    polyPoints = o.points.slice();
+    if (polyPoints.length > 3 && polyPoints[0][0] === polyPoints[polyPoints.length - 1][0] && polyPoints[0][1] === polyPoints[polyPoints.length - 1][1]) {
+      polyPoints = polyPoints.slice(0, -1);
+    }
+    const path = [];
+    for (let i = 0; i < polyPoints.length; i++) {
+      path.push(polyPoints[i][0], polyPoints[i][1]);
+      if (i === 0) path.push('L');
+    }
+    path.push(polyPoints[0][0], polyPoints[0][1]);
+    poly = eda.pcb_MathPolygon.createPolygon(path);
+  } else {
+    const radius = typeof o.radius === 'number' ? o.radius : 0;
+    poly = eda.pcb_MathPolygon.createPolygon(['R', o.x, o.y, o.width, o.height, 0, radius]);
+  }
   if (!poly) throw new Error('板框多边形创建失败');
   const outline = await eda.pcb_PrimitivePolyline.create('', 11, poly, o.line_width || 10, false);
   if (!outline) throw new Error('板框创建失败（BOARD_OUTLINE 层 11）');
   const outlineLayer = outline.getState_Layer();
+  const outlineInfo = polyPoints
+    ? { shape: 'polygon', points: polyPoints, line_width: o.line_width || 10 }
+    : { shape: (o.radius || 0) > 0 ? 'rounded_rect' : 'rect', x: o.x, y: o.y, width: o.width, height: o.height, radius: o.radius || 0 };
 
   const padNum = (p) => {
     try {
@@ -1150,7 +1170,7 @@ try {
     ok: true,
     pcb: { name: target.name, uuid: target.uuid, tabId },
     imported: true,
-    outline: { primitiveId: outline.getState_PrimitiveId(), layer: outlineLayer, x: o.x, y: o.y, width: o.width, height: o.height },
+    outline: { primitiveId: outline.getState_PrimitiveId(), layer: outlineLayer, ...outlineInfo },
     placed,
   };
 } catch (e) {

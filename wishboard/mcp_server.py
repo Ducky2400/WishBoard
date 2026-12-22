@@ -148,7 +148,7 @@ TOOLS: list[dict[str, Any]] = [
         "inputSchema": _schema({
             "run_id": _RUN,
             "circuit": {"type": "string", "enum": ["minimal_blinky"], "description": "内置电路（与 ir 二选一；都不传时默认 minimal_blinky）"},
-            "ir": {"type": "object", "description": "外部电路 IR 对象（与 circuit 二选一）。fields: version=1, id/title/description, board.outline_mil, components[]（designator/supplier_part/library_name/schematic/placement/attr_positions）, nets{}, schematic{sheet,blocks,texts,no_connects,wires,power_flags}；先按 wishboard.circuit.validate_ir 规则自检。"},
+            "ir": {"type": "object", "description": "外部电路 IR 对象（与 circuit 二选一）。fields: version=1, id/title/description, board.outline_mil（矩形 {x,y,width,height,radius?,line_width?} 或任意多边形 {points:[[x,y],...],line_width?}，世界坐标 mil、Y 向上）, components[]（designator/supplier_part/library_name/schematic/placement/attr_positions）, nets{}, schematic{sheet,blocks,texts,no_connects,wires,power_flags}；先按 wishboard.circuit.validate_ir 规则自检。"},
             "board": {"type": "string", "description": "PCB 名称（可选，默认第一块 PCB）"},
             "checkpoint": {"type": "boolean", "default": True, "description": "写入前是否创建 pre_build 检查点"},
         }),

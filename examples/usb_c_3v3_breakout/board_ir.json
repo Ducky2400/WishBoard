@@ -6,10 +6,11 @@
   "board": {
     "name": "Board1",
     "outline_mil": {
-      "x": 0,
+      "x": 30,
       "y": 50,
-      "width": 1500,
-      "height": 1050,
+      "width": 1455,
+      "height": 1040,
+      "radius": 50,
       "line_width": 10
     }
   },

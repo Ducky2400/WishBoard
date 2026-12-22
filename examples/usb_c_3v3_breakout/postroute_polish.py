@@ -11,10 +11,13 @@ manual fixes discovered while validating this board.
      the left shell pin1 via a bottom-layer perimeter detour; repair A1B12's
      slot-safe top path when R1/R2 are moved down for SMT/rework clearance;
      remove the autorouted top-layer GND trunk that crossed SW1's body and instead
-     connect the right cluster (C3/C4 GND -> via, SW1-4, J2-2/D1 GND) on the bottom layer.
-  3. Move designators off pads/outlines (upright), hide D1's upside-down
-     attribute on the rot-180 LED and draw an upright "D1" silkscreen string.
-  4. Add human-facing silkscreen labels (header pins, LED polarity, key, title).
+     connect the right cluster on the bottom layer: via (870,-530) -> y=-530 ->
+     x=1245 (right of the switch so the KEY label stays clear of copper) -> y=-950
+     -> SW1-4, plus (870,-530) -> y=-30 -> x=1290 -> J2-2 from the north.
+  3. Move designators off pads/outlines (upright); hide D1's upside-down attribute
+     on the rot-180 LED and draw an upright "D1".
+  4. Add human-facing silkscreen labels (header pins, LED polarity, key, title);
+     the title block is centered in the lower-left open area, diagonally balancing SW1.
 
 Usage:
     python examples/usb_c_3v3_breakout/postroute_polish.py <wishboard_home>
@@ -126,7 +129,7 @@ try {
   }
   if (delGnd.length) out.steps.push({deletedGnd: await eda.pcb_PrimitiveLine.delete(delGnd), count: delGnd.length});
 
-  // Remove earlier bottom-layer approach that crossed the J2-3 BTN trace, if present.
+  // Remove earlier bottom-layer approaches that crossed the J2-3 BTN trace, if present.
   const delGnd2 = [];
   for (const l of await eda.pcb_PrimitiveLine.getAll()) {
     if (get(l, 'Net') !== 'GND' || get(l, 'Layer') !== 2) continue;
@@ -135,6 +138,14 @@ try {
       [1460.0, -955.0, 1460.0, -160.0],
       [1460.0, -160.0, 1290.0, -160.0],
       [1290.0, -160.0, 1290.0, -100.0],
+      // home18 rectangular-outline trunk (outside the L-shaped board below y=-720)
+      [1188.0, -955.0, 1460.0, -955.0],
+      [1460.0, -955.0, 1460.0, -30.0],
+      [1460.0, -30.0, 1290.0, -30.0],
+      [1290.0, -30.0, 1290.0, -100.0],
+    // previous L-shape trunk that ran through the KEY label in the key lobe
+      [870.0, -530.0, 870.0, -950.0],
+      [870.0, -950.0, 1188.0, -950.0],
     ];
     for (const p of oldBottom) {
       if ((near(x1,p[0]) && near(y1,p[1]) && near(x2,p[2]) && near(y2,p[3])) ||
@@ -146,18 +157,21 @@ try {
   }
   if (delGnd2.length) out.steps.push({deletedGndBottom: await eda.pcb_PrimitiveLine.delete(delGnd2), count: delGnd2.length});
 
-  // Bottom-layer GND trunk: via on the C3-C4 GND top trace (870,-530) ->
-  // bottom perimeter -> SW1-4 branch -> J2-2 (THT, approached from the north side
-  // so it does not cross the J2-3 BTN diagonal on the bottom layer).
+  // Bottom-layer GND trunk for the L-shaped outline:
+  //  - via on C3/C4 GND top trace (870,-530) -> right along the main strip -> down the
+  //    right edge of the key lobe (x=1245) -> under SW1 -> SW1-4. Keeps the KEY label
+  //    and the left side of the switch clear of copper.
+  //  - up inside the main strip x=870 -> across the top y=-30 -> down into J2-2 (THT
+  //    from north, above/left of the J2-3 BTN diagonal on the bottom layer).
   out.steps.push({gndVia: await ensureVia('GND', 870.0, -530.0, 12, 24)});
   const gndSegs = [
-    [870.0, -530.0, 870.0, -955.0, 16],
-    [870.0, -955.0, 1188.0, -955.0, 16],
-    [1188.0, -955.0, 1460.0, -955.0, 16],
-    [1460.0, -955.0, 1460.0, -30.0, 16],
-    [1460.0, -30.0, 1290.0, -30.0, 16],
+    [870.0, -530.0, 1245.0, -530.0, 16],
+    [1245.0, -530.0, 1245.0, -950.0, 16],
+    [1245.0, -950.0, 1188.0, -950.0, 16],
+    [1188.0, -888.6, 1188.0, -950.0, 16],
+    [870.0, -530.0, 870.0, -30.0, 16],
+    [870.0, -30.0, 1290.0, -30.0, 16],
     [1290.0, -30.0, 1290.0, -100.0, 16],
-    [1188.0, -888.6, 1188.0, -955.0, 16],
   ];
   for (const s of gndSegs) out.steps.push({gndSeg: await ensureSeg('GND', 2, s[0], s[1], s[2], s[3], s[4])});
 
@@ -185,10 +199,10 @@ try {
 
   // 3) Designator silkscreen: final off-pad coordinates.
   const refPlacement = {
-    J1:[55,-165], R1:[231,-530], R2:[349,-530],
+    J1:[62,-165], R1:[231,-530], R2:[349,-530],
     C1:[515,-620], C2:[605,-620], U1:[710,-330],
     C3:[920,-620], C4:[830,-620], R3:[990,-255],
-    D1:[1135,-368], R4:[1040,-568], SW1:[1235,-800], J2:[1290,-45],
+    D1:[1135,-368], R4:[1040,-568], SW1:[1110,-665], J2:[1290,-45],
   };
   const compsRaw = await eda.pcb_PrimitiveComponent.get(await eda.pcb_PrimitiveComponent.getAllPrimitiveId());
   const comps = Array.isArray(compsRaw) ? compsRaw : [compsRaw];
@@ -216,11 +230,11 @@ try {
     ['BTN', 1425, -180, 34, 5],
     ['LED', 1135, -245, 34, 5],
     ['+',   1080, -250, 38, 6],
-    ['KEY', 800,  -805, 34, 5],
+    ['KEY', 870,  -805, 34, 5],
     ['D1',  1135, -368, 45, 6],
-    ['J1',  55,   -165, 45, 6],
-    ['WishBoard v1.0', 250, -900, 58, 7],
-    ['USB-C 5V -> 3V3', 250, -955, 34, 5],
+    ['J1',  62,   -165, 38, 5],
+    ['WishBoard v1.0', 300, -790, 58, 7],
+    ['USB-C 5V -> 3V3', 300, -845, 34, 5],
   ];
   const stringsRaw = await eda.pcb_PrimitiveString.getAll();
   const existing = new Map();

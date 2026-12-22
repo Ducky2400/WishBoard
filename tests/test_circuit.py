@@ -112,6 +112,40 @@ def test_validate_ir_rejects_bad_net_and_outline():
     assert validate_ir({"version": 1})[0].startswith("components")
 
 
+def test_validate_ir_supports_polygon_and_rounded_outlines():
+    ir = minimal_blinky_ir()
+    # 简单凹多边形（世界坐标 Y 向上）；允许把首点重复写在末尾
+    ir["board"]["outline_mil"] = {
+        "points": [[0, 60], [900, 60], [900, -300], [400, -300], [400, -500], [0, -500], [0, 60]],
+        "line_width": 10,
+    }
+    assert validate_ir(ir) == []
+
+    outside = copy.deepcopy(ir)
+    outside["components"][0]["placement"] = {"x": 700, "y": -450, "rotation": 0}
+    assert "不在板框内" in "；".join(validate_ir(outside))
+
+    bowtie = copy.deepcopy(ir)
+    bowtie["board"]["outline_mil"]["points"] = [[0, 0], [100, 100], [100, 0], [0, 100]]
+    assert "不能自相交" in "；".join(validate_ir(bowtie))
+
+    bad_shape = copy.deepcopy(ir)
+    bad_shape["board"]["outline_mil"]["points"] = [[0, 0], [10, 10]]
+    assert "至少 3 个" in "；".join(validate_ir(bad_shape))
+
+    rounded = minimal_blinky_ir()
+    rounded["board"]["outline_mil"] = {"x": 0, "y": 60, "width": 800, "height": 400, "radius": 40}
+    assert validate_ir(rounded) == []
+
+    too_round = copy.deepcopy(rounded)
+    too_round["board"]["outline_mil"]["radius"] = 300
+    assert "不能超过短边的一半" in "；".join(validate_ir(too_round))
+
+    negative = copy.deepcopy(rounded)
+    negative["board"]["outline_mil"]["radius"] = -1
+    assert "非负数值" in "；".join(validate_ir(negative))
+
+
 def test_validate_ir_blocks_and_no_connects():
     ir = minimal_blinky_ir()
     # 合法 NC：J1-9 只是结构校验（实际引脚是否存在由驱动写入时回读库器件再拦截）
@@ -145,3 +179,17 @@ def test_driver_schematic_writer_supports_blocks_and_nc():
     assert "sch_PrimitiveText.create" in js
     assert "sch_SourcePin.setNoConnect" in js
     assert "noConnects" in js and "blockTitles" in js
+
+
+def test_driver_pcb_writer_supports_polygon_and_rounded_outline():
+    from wishboard import driver
+    from wishboard.circuit import point_in_outline
+
+    js = driver._JS_BUILD_PCB
+    assert "polyPoints" in js and "path.push('L')" in js
+    assert "typeof o.radius" in js and "['R', o.x, o.y, o.width, o.height, 0, radius]" in js
+    # 圆角矩形角落按半径裁圆：角点外拒、直边内收
+    rounded = {"x": 0, "y": 100, "width": 400, "height": 200, "radius": 40}
+    assert point_in_outline(200, 0, rounded) is True
+    assert point_in_outline(5, -95, rounded) is False
+    assert point_in_outline(20, -80, rounded) is True

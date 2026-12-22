@@ -13,10 +13,84 @@ v0 只内置一个实测通过的最小电路（blinky：2P 排针 + 去耦电�
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
 IR_VERSION = 1
+
+
+def _finite_number(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _point_in_polygon(px: float, py: float, pts: list[tuple[float, float]]) -> bool:
+    """点在多边形内（含边界）；板坐标 Y 向上。"""
+    inside = False
+    n = len(pts)
+    for i in range(n):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % n]
+        # 边界上的点视为在板内
+        cross = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)
+        if abs(cross) <= 1e-9 and min(x1, x2) - 1e-9 <= px <= max(x1, x2) + 1e-9 and min(y1, y2) - 1e-9 <= py <= max(y1, y2) + 1e-9:
+            return True
+        if (y1 > py) != (y2 > py):
+            x_cross = x1 + (py - y1) * (x2 - x1) / (y2 - y1)
+            if px < x_cross:
+                inside = not inside
+    return inside
+
+
+def _polygon_self_intersects(pts: list[tuple[float, float]]) -> bool:
+    """检查简单多边形是否自相交（相邻边共享端点不算）。"""
+    def orient(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+    def on_seg(a, b, p):
+        return (min(a[0], b[0]) - 1e-9 <= p[0] <= max(a[0], b[0]) + 1e-9
+                and min(a[1], b[1]) - 1e-9 <= p[1] <= max(a[1], b[1]) + 1e-9)
+
+    def intersect(a, b, c, d):
+        o1, o2, o3, o4 = orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b)
+        if (o1 > 1e-9 and o2 < -1e-9 or o1 < -1e-9 and o2 > 1e-9) and \
+           (o3 > 1e-9 and o4 < -1e-9 or o3 < -1e-9 and o4 > 1e-9):
+            return True
+        return ((abs(o1) <= 1e-9 and on_seg(a, b, c)) or
+                (abs(o2) <= 1e-9 and on_seg(a, b, d)) or
+                (abs(o3) <= 1e-9 and on_seg(c, d, a)) or
+                (abs(o4) <= 1e-9 and on_seg(c, d, b)))
+
+    n = len(pts)
+    for i in range(n):
+        a, b = pts[i], pts[(i + 1) % n]
+        if a == b:
+            continue
+        for j in range(i + 2, n):
+            if i == 0 and j == n - 1:
+                continue
+            if intersect(a, b, pts[j], pts[(j + 1) % n]):
+                return True
+    return False
+
+
+def point_in_outline(px: float, py: float, outline: dict[str, Any]) -> bool:
+    """判断板坐标点是否落在 IR 板框内（支持矩形/圆角矩形/多边形）。"""
+    if isinstance(outline.get("points"), list):
+        pts = [(float(p[0]), float(p[1])) for p in outline["points"]]
+        if len(pts) >= 2 and pts[0] == pts[-1]:
+            pts = pts[:-1]
+        return _point_in_polygon(px, py, pts)
+    x, y, w, h = (float(outline[k]) for k in ("x", "y", "width", "height"))
+    if not (x <= px <= x + w and y - h <= py <= y):
+        return False
+    r = float(outline.get("radius") or 0)
+    if r <= 0:
+        return True
+    # 圆角矩形：四角按半径裁圆
+    qx = min(max(px, x + r), x + w - r)
+    qy = min(max(py, y - h + r), y - r)
+    return (px - qx) ** 2 + (py - qy) ** 2 <= r * r + 1e-9
 
 
 class CircuitError(ValueError):
@@ -213,20 +287,55 @@ def validate_ir(ir: dict[str, Any]) -> list[str]:
 
     outline = (ir.get("board") or {}).get("outline_mil")
     box = None
-    if not isinstance(outline, dict) or not all(isinstance(outline.get(k), (int, float)) for k in ("x", "y", "width", "height")):
-        errors.append("board.outline_mil 需要数值 x/y/width/height")
-    elif outline["width"] <= 0 or outline["height"] <= 0:
-        errors.append("board.outline_mil 的宽高必须大于 0")
+    outline_ok = False
+    if isinstance(outline, dict) and "points" in outline:
+        pts = outline.get("points")
+        if not (isinstance(pts, list) and len(pts) >= 3 and all(
+                isinstance(pt, list) and len(pt) == 2 and all(_finite_number(v) for v in pt) for pt in pts)):
+            errors.append("board.outline_mil.points 需要至少 3 个 [x,y] 数值点")
+        else:
+            xy = [(float(p[0]), float(p[1])) for p in pts]
+            # 允许用户把首点重复写在末尾表示闭合；校验时去掉重复尾点
+            if len(xy) >= 2 and xy[0] == xy[-1]:
+                xy = xy[:-1]
+            if len(xy) < 3:
+                errors.append("board.outline_mil.points 至少需要 3 个不同顶点")
+            elif _polygon_self_intersects(xy):
+                errors.append("board.outline_mil 多边形不能自相交")
+            else:
+                area2 = sum(xy[i][0] * xy[(i + 1) % len(xy)][1] - xy[(i + 1) % len(xy)][0] * xy[i][1]
+                            for i in range(len(xy)))
+                if abs(area2) <= 1e-9:
+                    errors.append("board.outline_mil 多边形面积必须大于 0")
+                else:
+                    xs = [p[0] for p in xy]
+                    ys = [p[1] for p in xy]
+                    box = (min(xs), min(ys), max(xs), max(ys))
+                    outline_ok = True
+    elif isinstance(outline, dict) and all(_finite_number(outline.get(k)) for k in ("x", "y", "width", "height")):
+        if outline["width"] <= 0 or outline["height"] <= 0:
+            errors.append("board.outline_mil 的宽高必须大于 0")
+        else:
+            # 板坐标 Y 向上为正；矩形 (x,y) 是左上角，向下延伸 height（即 y-height .. y）
+            box = (outline["x"], outline["y"] - outline["height"], outline["x"] + outline["width"], outline["y"])
+            radius = outline.get("radius", 0)
+            if not _finite_number(radius) or radius < 0:
+                errors.append("board.outline_mil.radius 必须是非负数值")
+            elif radius > min(outline["width"], outline["height"]) / 2:
+                errors.append("board.outline_mil.radius 不能超过短边的一半")
+            else:
+                outline_ok = True
     else:
-        # 板坐标 Y 向上为正；矩形 (x,y) 是左上角，向下延伸 height（即 y-height .. y）
-        box = (outline["x"], outline["y"] - outline["height"], outline["x"] + outline["width"], outline["y"])
+        errors.append("board.outline_mil 需要数值 x/y/width/height，或 points 多边形顶点列")
+
+    if outline_ok and box is not None:
         for c in comps:
             if not isinstance(c, dict) or not isinstance(c.get("placement"), dict):
                 continue
             p = c["placement"]
             px, py = p.get("x"), p.get("y")
             if isinstance(px, (int, float)) and isinstance(py, (int, float)):
-                if not (box[0] <= px <= box[2] and box[1] <= py <= box[3]):
+                if not point_in_outline(float(px), float(py), outline):
                     errors.append(f"{c.get('designator')}: 布局坐标 ({px},{py}) 不在板框内 {box}")
 
     sch = ir.get("schematic")

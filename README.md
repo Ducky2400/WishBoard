@@ -80,7 +80,7 @@ wishboard qa export
 
 ### 可复现示范：`usb_c_3v3_breakout`
 
-第二块端到端验证板已沉淀在 [`examples/usb_c_3v3_breakout/`](examples/usb_c_3v3_breakout/README.md)：USB-C 16P 5V → 双 CC 5.1k → XC6206 3.3V → 10uF/100nF 滤波 → LED + 上拉按键 + 3V3/GND/BTN 排针（13 器件 / 7 网络，1500×1050mil）。原理图按功能分 3 块（输入与 CC / LDO 与滤波 / 指示·按键·排针）；PCB 上 USB-C 座旋转 180° 使开口朝板上边/板外，板框上边 `y=+50mil` 完整包住连接器本体（前端距板边约 14.45mil，不再出板）；布局按左→右电源流重排（10uF→100nF→LDO→100nF→10uF→负载，`R4` 移出夹缝水平上移到 `SW1` 上方），并按焊接/SMT 留返修空间（`R1/R2` 下移离 `J1` 47.5mil、`R4-SW1` 35.9mil），13 个封装外廓零重叠、邻件间距 21.9–47.5mil。目录含 `board_ir.json`、`gen_board_ir.py`、`postroute_polish.py` 与实测记录：ERC 0/0、网表 7↔7 0 不符；首次自动布线漏连 USB-C 个别同网络焊盘并判 `partial`，人工补 VBUS 底层绕行/外壳地环/右侧 GND 底层绕行并重跑 `pass`（816ms、飞线 0、导线 128、总长 8321.53mil、DRC 0）；同时记录了“`validate_ir` 不查外廓重叠”“DRC 抓不到开关中心走线/槽孔冲突”“旋转 180° 器件的 J1/D1 位号倒置”等 4.1.128 实测限界，以及焊接/SMT 工艺基线（见 `skill/references/pcb-playbook.md` 3.1 节）。
+第二块端到端验证板已沉淀在 [`examples/usb_c_3v3_breakout/`](examples/usb_c_3v3_breakout/README.md)：USB-C 16P 5V → 双 CC 5.1k → XC6206 3.3V → 10uF/100nF 滤波 → LED + 上拉按键 + 3V3/GND/BTN 排针（13 器件 / 7 网络，**按内容收紧的圆角矩形板框** `x30..1485, y+50..-990`，1455×1040mil≈37.0×26.4mm、四角 `radius=50mil`；较旧 1500×1050 矩形边框收紧且圆角化，左下留白与右下按键形成对角平衡）。`board.outline_mil` 现同时支持矩形、圆角矩形（`radius`）与任意简单多边形（`points`，世界坐标 Y 向上），`validate_ir` 做面积/自相交/点在板内（含边界）校验，驱动用 `pcb_MathPolygon.createPolygon(['R',...,round])` 或点路径 `[x,y,'L',...]` 落板框；规范上默认用“贴合内容、比例均衡的圆角矩形”，只有真实结构/外壳需要时才用多边形缺口或凸台，不为消空白而做异形。原理图按功能分 3 块（输入与 CC / LDO 与滤波 / 指示·按键·排针）；PCB 上 USB-C 座旋转 180° 使开口朝板上边/板外，板框上边 `y=+50mil` 完整包住连接器本体（前端距板边约 14.45mil，不再出板）；布局按左→右电源流重排（10uF→100nF→LDO→100nF→10uF→负载，`R4` 移出夹缝水平上移到 `SW1` 上方），并按焊接/SMT 留返修空间（`R1/R2` 离 `J1` 47.5mil、`R4-SW1` 35.9mil、`R4`/`SW1` 距板边 74/71.9mil），13 个封装外廓零重叠、邻件间距 21.9–47.5mil；标题块居中放在左下留白 `(300,-790)/(300,-845)`，`KEY`/`SW1` 位号避开铜线且四角弧线不切器件/丝印。目录含 `board_ir.json`、`gen_board_ir.py`、`postroute_polish.py` 与实测记录（home20）：ERC 0/0、网表 7↔7 0 不符；首次自动布线漏连 USB-C 个别同网络焊盘并判 `partial`，人工补 VBUS 底层绕行/外壳地环/按键右侧 GND 底层绕行并重跑 `pass`（810ms、飞线 0、导线 128、总长 7978.53mil、DRC 0）；同时记录了“`validate_ir` 查 anchor/板框但不查外廓重叠”“DRC 抓不到开关中心走线/槽孔冲突”“旋转 180° 器件的 J1/D1 位号倒置”“Designator 原点 LEFT_BOTTOM 导致文字出框/压线”等 4.1.128 实测限界，以及焊接/SMT 工艺基线（见 `skill/references/pcb-playbook.md` 3.1 节）。
 
 ### 作为 MCP 侧车接入宿主
 
@@ -95,7 +95,7 @@ wishboard qa export
 | `drive.checkpoint` / `drive.rollback` | 里程碑快照 / 回滚（回滚前自动关闭本次运行的 EDA 会话） |
 | `drive.pause` / `drive.set_grade` | 暂停或继续 / 设置可行性定级 A·B·C |
 | `lceda.init` / `lceda.tree` | 工作区骨架建工程并打开 headless 会话 / 读取板子·原理图·图页·PCB 文档树 |
-| `lceda.build` | 在空骨架工程上按结构化 IR 自动写入电路（内置 `minimal_blinky` 或外部 `ir` 对象）：先 `validate_ir`；写入 A4 图纸/标题栏、原理图器件与短导线/就近电源符号、轻量说明文字（简单测试电路不画块框；复杂页 IR 可选 `blocks` 框/标题）、未用引脚显式 NC → 写后全引脚去向强校验、ERC 与原理图/PCB 网表对账 → 导入 PCB、建板框并布局；同时落盘 `artifacts/circuit_ir.json` 与 `build.json`。CLI 对应 `wishboard lceda build --ir board.json` |
+| `lceda.build` | 在空骨架工程上按结构化 IR 自动写入电路（内置 `minimal_blinky` 或外部 `ir` 对象）：先 `validate_ir`；写入 A4 图纸/标题栏、原理图器件与短导线/就近电源符号、轻量说明文字（简单测试电路不画块框；复杂页 IR 可选 `blocks` 框/标题）、未用引脚显式 NC → 写后全引脚去向强校验、ERC 与原理图/PCB 网表对账 → 导入 PCB、按矩形/圆角矩形/任意多边形 IR 建板框并布局；同时落盘 `artifacts/circuit_ir.json` 与 `build.json`。CLI 对应 `wishboard lceda build --ir board.json` |
 | `lceda.evidence` | 自动采集 ERC + PCB DRC + Protel2 网表比对并写入 D3 证据 |
 | `lceda.export` | 导出 Gerber/BOM/坐标/网表/PDF/可选 STEP 与 `pcb.png` / `schematic.png`（同步 `screenshots/`），解析 BOM 摘要 |
 | `lceda.autoroute` | 按规范调用极速自动布线：检查点 + 轮询/取消 + 飞线/DRC/线长/过孔/线宽量测 + `pass/partial/failed` 分级 + 截图 |
