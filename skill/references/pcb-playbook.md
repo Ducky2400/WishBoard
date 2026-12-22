@@ -6,11 +6,14 @@
 
 - 原理图 ERC 已通过、网络表定稿；器件封装与焊盘已按手册或系统库核对。
 - 用 `doc format` 查 PCB 文档格式；迁移/导入变更后等画布一致屏障，再核对**器件数、网络数与原理图一致**（不一致先别往下走）。
+- **从原理图导入（4.1.128 实测）**：先打开并 `DMT_EditorControl.activateDocument(tab)` 目标 PCB → `PCB_Document.importChanges(undefined, true)`（`force=true` 跳过确认）→ 等约 0.9s 后回读 `PCB_PrimitiveComponent.getAllPrimitiveId()/get(ids)`，按位号核对器件是否齐全，并读 `getAllPinsByPrimitiveId` 核对焊盘网络与期望网络表逐引脚一致。空骨架导入前若已有器件必须中止，不要叠画。
 - 把 BoardSpec 里的结构约束抄到手边：尺寸上限、安装方式、外壳条件、供电与负载电流、主控是否带天线。
 
 ## 2. 结构先行（顺序不能反）
 
 1. **板框**：按尺寸上限内缩一点留余量（连接器可能略探出板边）；外形尽量规则。
+   - 4.1.128 实测写法：必须在 `BOARD_OUTLINE` 层（layer 11）创建闭合 `PCB_PrimitivePolyline`，`PCB_PrimitiveLine.create` 不支持板框：
+     `eda.pcb_PrimitivePolyline.create('', 11, eda.pcb_MathPolygon.createPolygon(['R', x, y, w, h, 0, 0]), lineWidth, false)`；单位 mil，`(x, y)` 为板框左上角，板框向下延伸到 `y - h`（布局坐标 Y 向下为负）。没有闭合板框时 `startAutoRouting` 会直接 `AUTO_ROUTE_FAILED`。
 2. **安装孔**：`2x_m2.5`→2 个、`4x_m2.5`→4 个、`4x_m3`→4 个、`no_holes`→不布置。
    - M2.5 螺钉通孔常用钻孔 2.7–2.8mm，M3 约 3.2mm（以实际螺钉/铜柱规格为准）。
    - 孔中心距板边至少 `孔径/2 + 1mm`，避免破边；孔周围按螺帽/铜柱直径留禁布区，不放器件。
@@ -27,6 +30,7 @@
 - **热与传感器**：LDO、充电 IC、主控发热区远离 SHT3x 等温湿度传感器；传感器靠板边通风处，远离热源。
 - **可操作性**：按键、LED、调试排针、测试点放在手能摸到、眼能看到、探针能碰到的位置。
 - 所有网络保证连通性，不靠"看起来连了"；未连通飞线在 DRC 前清零。
+- **程序化摆放（v0 实测）**：导入后用 `PCB_PrimitiveComponent.modify(primitiveId, {x, y, rotation})` 写入 IR 中的布局坐标（单位 mil；旋转为逆时针角度，焊盘会随旋转改变坐标与网络归属，必须写后回读 `getAllPinsByPrimitiveId` 复核）。当前最小闭环采用 IR 中的确定性坐标；`PCB_Document.autoLayout` 已存在于 4.1.128 文档但尚未纳入驱动实测，使用前先验证结果与坐标单位。最小 `minimal_blinky` 实测板框 800×400mil、器件沿中线布置，导入后修改坐标即可被自动布线器识别。
 
 ## 4. 布线
 
@@ -48,7 +52,7 @@
 3. 关键参数（4.1.128 实测）：`existingPrimitiveMode`：`KEEP` 保留已有铜 / `REMOVE` 推倒重布；`engineConfig.layers` 只放启用信号层（`type==="SIGNAL" && layerStatus===1`）并按层分配 `V/H`；`engineConfig.classes` 给电源网络类设 `width/priority`，普通信号兜底 `width:10, priority:1`（单位 mil；默认 5V=24、3V3/GND=16、信号=10，可由 `--widths` 覆盖）；极速引擎忽略 `RoutingNets/cornerStyle/layers/ignoreNets` 等顶层字段；取消或超时会丢弃几何，不会留下半成品铜。
 4. **自动布线后必须审查**：`partial`/`failed` 不得声称已布通；先看 `artifacts/autoroute.json`（飞线是否清零、DRC `checkDetailed` 是否 `passed` 且无 `incomplete`、电源线宽是否达标），再把 `pcb_autoroute.png` / `pcb.png` 交给目视检查：电源线径、绕远、瓶颈、孤岛或细长「天线」走线、天线净空。不达标按 `autoroute-spec.md` 的重试/回退策略处理（最多 2 次自动重试，之后手工修或回滚检查点）。
 5. 过孔：尽量少；电源换层至少 2 个过孔；不在焊盘上直接打孔（盘中孔除非板厂工艺明确支持）。
-6. 覆铜：GND 整板覆铜并与 GND 焊盘可靠连接，双面覆铜用过孔缝合；天线净空区与安装孔禁布区不覆铜。
+6. 覆铜：GND 整板覆铜并与 GND 焊盘可靠连接，双面覆铜用过孔缝合；天线净空区与安装孔禁布区不覆铜。v0 最小闭环暂未加覆铜（GND 先走 16mil 线，实测 `minimal_blinky` 自动布线 pass）；加铺铜时用 `PCB_PrimitivePour.create(...)` 并重建铜区后再检查 DRC，不要省略重建。
 
 ## 5. DRC 与修复顺序
 

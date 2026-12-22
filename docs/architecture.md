@@ -11,14 +11,26 @@
 ```
 读文档 (doc api / doc format；官方 MCP 先 help→discover→call)
   → 工作区骨架建工程 (wishboard lceda init：最小 .eprj3 + open --path + waitForReady)
-  → 画原理图 (Source API 或工程文件记录；顶层 return、分批、写后等屏障)
+  → 结构化最小电路 IR（wishboard/circuit.py；校验网络/坐标/板框）
+  → 画原理图（Source API 写入器件 + 显式网络名导线 + 电源符号；写后 ERC 0 错与网表逐项对账，失败即中止，不进入 PCB）
   → ERC 检查与修复（sch_Drc.check(true,false,true) 按 type 过滤；lceda evidence 自动写入）
-  → 导入 PCB、按分区摆器件
+  → 导入 PCB（open + activate → pcb_Document.importChanges(undefined,true)）→ 建板框(BOARD_OUTLINE 层 11) → 按 IR 坐标摆器件（mil）
   → 自动布线（wishboard lceda autoroute：pre_autoroute 检查点 → ULTRA_FAST 作业 → 轮询/取消 → 量测分级 → 截图）
   → PCB DRC（checkDetailed + 原理图↔PCB Protel2 网表比对）与修复（lceda evidence 自动写入）
   → 导出 Gerber / BOM / 坐标 / 网表 / PDF / 3D（可选）/ 渲染图（lceda export 无对话框存盘）
   → 渲染图目视自检 + QA 报告与下单清单
 ```
+
+### 最小电路自动闭环（v0 · 4.1.128 实测）
+
+`wishboard/circuit.py` 的 IR 描述“器件（立创料号+库内名称+原理图坐标+布局坐标）、期望网络表、导线折线（显式 net）、电源符号、板框”。`wishboard lceda build`（MCP `lceda.build`）把 IR 写成真实工程并对账，当前内置 `minimal_blinky`（J1 2P 排针 + C1 100nF + R1 1kΩ + D1 LED，3 网络）：
+
+1. **原理图写入**：`projectId = getCurrentProjectInfo().uuid`；`libraryUuid = lib_LibrariesList.getSystemLibraryUuid()`；`lib_Device.searchByProperties({supplierId})` 后按 `name === library_name` 精确匹配（同料号存在多候选，如 C124375），再 `sch_SourcePrimitiveComponent.add`；随后 `get` 回读引脚坐标。
+2. **导线坑（实测）**：`sch_SourcePrimitiveWire.add` 每次调用产生独立导线组，**跨组端点相接不会自动并网**（T 型/拐角/延长线都会变成悬空网络）；必须在每段导线上显式写同一 `net`，或使用单次连续折线。驱动对每段都写 `net`，电源/地符号 `addNetFlag` 锚点即连接点。写后等 `waitForPersistReady` 再留 ~1.2s，让网表/ERC 刷新。
+3. **写后强对账**：先 `sch_Drc.check`（errors 必须为 0；库默认属性会产生 1 条 `ATTRMATCHCODE` warning，属非阻塞提示）并读 Protel2 网表，与 IR `nets` 逐网络逐引脚比对；不一致直接抛 `DriverError`，绝不导入 PCB。写前的 `pre_build` 检查点可回滚。
+4. **PCB 导入与布局**：打开并 `activateDocument` 目标 PCB → `pcb_Document.importChanges(undefined, true)` → 回读器件并按位号核对 → 在 `BOARD_OUTLINE`（layer 11）用 `pcb_PrimitivePolyline.create('', 11, eda.pcb_MathPolygon.createPolygon(['R', x, y, w, h, 0, 0]), lineWidth, false)` 画矩形板框（`(x,y)` 为左上角，向下延伸 `height`，单位 mil；`PCB_PrimitiveLine.create` 不能画板框）→ `pcb_PrimitiveComponent.modify(id, {x, y, rotation})` 摆放（mil、旋转逆时针）→ `getAllPinsByPrimitiveId` 读焊盘，逐引脚核对 `位号-引脚号 → net` 与 PCB Protel2 网表。
+5. **实测指标（`minimal_blinky`，800×400mil 板框）**：4 器件 / 3 网络；ERC 0 errors / 1 warning（`ATTRMATCHCODE`）；原理图与 PCB 网表均与 IR 3↔3 完全一致；`lceda autoroute` ULTRA_FAST **812ms pass**：飞线 5→0、16 段走线（10–16mil）、2 过孔、总长 1034.28mil、`checkDetailed` DRC 0 错；`wishboard qa report` 的 D3 为 pass。产物：`artifacts/circuit_ir.json`、`build.json`、`gerber.zip`、`bom.csv`、`pick_and_place.csv`、`schematic.png`、`pcb_autoroute.png`。
+6. **v0 边界**：仅支持空骨架 + 单页 + 内置 `minimal_blinky`；布局使用 IR 中的确定性坐标（`PCB_Document.autoLayout` 尚未纳入驱动）；未加覆铜/安装孔；通用多电路、多页、布局策略与覆铜模板留待后续。IR 结构与校验已为后续“功能积木 + 布局积木”预留组合位。
 
 ### 里程碑与自动动作
 
@@ -96,7 +108,7 @@ D1–D5 的判定依据是运行目录下的 `verification.json`（D3 由 `wishb
 ## 8. 工具面
 
 - **透传**：官方 `lceda-pro --mcp` 只暴露 3 个元工具（`help` / `discover` / `call`），宿主先 discover 再 call，编辑器工具原样交给模型；
-- **EDA 托管驱动层（WishBoard 侧车）**：`lceda.init`、`lceda.tree`、`lceda.evidence`、`lceda.export`、`lceda.autoroute`、`lceda.close`；
+- **EDA 托管驱动层（WishBoard 侧车）**：`lceda.init`、`lceda.build`、`lceda.tree`、`lceda.evidence`、`lceda.export`、`lceda.autoroute`、`lceda.close`；
 - **驾驶层**：`drive.checkpoint`、`drive.rollback`、`drive.narrate`、`drive.status`、`drive.pause`、`drive.set_grade`；
 - **质量与交付层**：`qa.verify`、`qa.record`、`qa.diff`、`qa.export`；
 - **知识库与规格**：`kb.blocks`、`kb.rules`、`spec.card`。
@@ -112,7 +124,8 @@ D1–D5 的判定依据是运行目录下的 `verification.json`（D3 由 `wishb
 | 设计概念 | 实现位置 |
 |---|---|
 | lceda-pro 驱动（Envelope / 业务失败检查） | `wishboard/lceda.py` |
-| 托管编排驱动（骨架工程/就绪/激活/解析/取证/导出/自动布线量化/服务函数） | `wishboard/driver.py` |
+| 最小电路 IR、校验与内置 `minimal_blinky` | `wishboard/circuit.py` |
+| 托管编排驱动（IR 写入/对账/骨架工程/就绪/激活/解析/取证/导出/自动布线量化/服务函数） | `wishboard/driver.py` |
 | 运行状态、事件时间线、暂停标记 | `wishboard/runstore.py` |
 | 检查点快照 / 回滚 / 哈希校验 | `wishboard/checkpoint.py` |
 | 看门狗（可注入 EDA 探针） | `wishboard/watchdog.py` |

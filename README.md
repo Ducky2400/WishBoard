@@ -17,18 +17,19 @@ WishBoard 是挂在主流 Agent 平台上的扩展套件，不是又一个画图
 | 模块 | 状态 |
 |---|---|
 | `wishboard` 包：`lceda` 驱动（doctor / mode / open / invoke / session / doc / format validate） | ✅ 已实现（按官方 CLI 文档封装，子进程管道读取 JSON 信封） |
-| 托管编排驱动（`wishboard/driver.py`）：工作区骨架 `.eprj3` 建工程、文档树与就绪等待、画布激活、ERC/DRC/网表自动取证、制造文件与渲染图导出、自动布线量化分级 | ✅ 已实现（4.1.128 实测校准；CLI `wishboard lceda init/tree/evidence/export/autoroute/close`） |
+| 结构化写入与最小电路闭环（`wishboard/circuit.py` + `driver.build_minimal`）：IR → 原理图 Source 写入 → ERC/网表对账 → PCB 导入/板框/布局 → 自动布线 | ✅ 已实现（4.1.128 实测 `minimal_blinky`：4 器件/3 网络，ERC 0 错、网表 3↔3 一致、自动布线 pass、D3 pass） |
+| 托管编排驱动（`wishboard/driver.py`）：工作区骨架 `.eprj3` 建工程、文档树与就绪等待、画布激活、ERC/DRC/网表自动取证、制造文件与渲染图导出、自动布线量化分级 | ✅ 已实现（4.1.128 实测校准；CLI `wishboard lceda init/build/tree/evidence/export/autoroute/close`） |
 | 托管运行状态与事件时间线（`runs/<id>/events.jsonl`） | ✅ 已实现 |
 | 检查点快照 / 回滚 / 校验（`checkpoint`；回滚前自动关闭本次运行的 EDA 会话，避免编辑器反向覆盖） | ✅ 已实现 |
 | 看门狗（状态、工作区、检查点、事件流、可注入 EDA 探针） | ✅ 已实现 |
 | QA 报告 / 校验证据 / 检查点 diff / 交付物打包导出（zip） | ✅ 已实现：Q1–Q6 留档检查 + D1–D5 证据检查（ERC/DRC/网表、板级、BOM、实板）与「下单就绪」判定；D3 可由 `lceda evidence` 自动采集 |
 | BoardSpec：10 个 A 类必答字段、充分性门、冲突规则、决策卡 | ✅ 已实现 |
-| MCP stdio 侧车（`drive.*` / `lceda.*` / `qa.*` / `kb.*` / `spec.card`，20 个工具） | ✅ 已实现 |
+| MCP stdio 侧车（`drive.*` / `lceda.*` / `qa.*` / `kb.*` / `spec.card`，21 个工具） | ✅ 已实现 |
 | 本地旁观驾驶舱（SSE 动作流、检查点时间线、截图、暂停/继续/回滚） | ✅ 已实现 |
 | 施工规范：`skill/SKILL.md` + `skill/references/`（原理图手册 / PCB 手册 / 自动布线调用与衡量规范 / 阶段清单） | ✅ 已实现 |
 | 参考工法库种子（10 条积木 + 11 条规则，积木均为 unverified 种子） | ✅ 已入库（尚待采集验证） |
 | 5 个测试案例结构 + CI 校验 | ✅ 结构就绪；`transcript` 待真实运行录制 |
-| 聚合透传官方 MCP、HTTP MCP 模式、从零自动构图/画原理图策略、实板验证 | ⏳ 规划中 |
+| 通用从零构图 / 任意多页原理图 / 通用自动布局策略（v0 仅内置 `minimal_blinky`）、聚合透传官方 MCP、HTTP MCP 模式、实板验证 | ⏳ 规划中 |
 
 ## 快速开始
 
@@ -52,6 +53,9 @@ wishboard lceda init
 wishboard narrate "正在放置 U1 ESP32-C3-MINI" --stage schematic
 wishboard checkpoint create schematic_built --note "原理图首版"
 wishboard checkpoint list
+
+# 5.5 最小电路自动闭环（v0 已实测：空骨架 → 写原理图 → 导入 PCB/板框/布局）
+wishboard lceda build --circuit minimal_blinky   # 自动建 pre_build 检查点，写后 ERC + 原理图/PCB 网表逐项对账
 
 # 6. 自动取证 / 自动布线 / 导出（含渲染图，智能体看图自检）
 wishboard lceda evidence      # ERC + PCB DRC + Protel2 网表比对 → 自动写入 D3 证据
@@ -86,6 +90,7 @@ wishboard qa export
 | `drive.checkpoint` / `drive.rollback` | 里程碑快照 / 回滚（回滚前自动关闭本次运行的 EDA 会话） |
 | `drive.pause` / `drive.set_grade` | 暂停或继续 / 设置可行性定级 A·B·C |
 | `lceda.init` / `lceda.tree` | 工作区骨架建工程并打开 headless 会话 / 读取板子·原理图·图页·PCB 文档树 |
+| `lceda.build` | 在空骨架工程上按结构化 IR 自动写入最小电路（`minimal_blinky`）：原理图器件/显式网络名导线/电源符号 → 写后 ERC + 网表对账 → 导入 PCB、建板框并布局；同时落盘 `artifacts/circuit_ir.json` 与 `build.json` |
 | `lceda.evidence` | 自动采集 ERC + PCB DRC + Protel2 网表比对并写入 D3 证据 |
 | `lceda.export` | 导出 Gerber/BOM/坐标/网表/PDF/可选 STEP 与 `pcb.png` / `schematic.png`（同步 `screenshots/`），解析 BOM 摘要 |
 | `lceda.autoroute` | 按规范调用极速自动布线：检查点 + 轮询/取消 + 飞线/DRC/线长/过孔/线宽量测 + `pass/partial/failed` 分级 + 截图 |
@@ -166,7 +171,8 @@ wishboard case validate --dir cases --replay
 .
 ├── wishboard/               Python 包（核心实现）
 │   ├── lceda.py             官方 lceda-pro CLI 驱动封装
-│   ├── driver.py            托管编排驱动（骨架建工程/激活/ERC·DRC·网表取证/导出/自动布线量化）
+│   ├── circuit.py           结构化电路 IR + 校验 + 内置 minimal_blinky 最小电路
+│   ├── driver.py            托管编排驱动（骨架建工程/IR 写入与对账/激活/ERC·DRC·网表取证/导出/自动布线量化）
 │   ├── runstore.py          运行状态 + 事件时间线
 │   ├── checkpoint.py        检查点快照 / 回滚 / 校验
 │   ├── watchdog.py          看门狗

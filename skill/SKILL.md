@@ -14,7 +14,7 @@ description: >-
 - 开始前先确认：`lceda-pro doctor`、`lceda-pro mode query`、`lceda-pro --help`。
 - 命令签名与设计文件字段一律用 `lceda-pro doc api` / `lceda-pro doc format` 查询当前版本，不凭记忆写。
 - 官方 MCP（`lceda-pro --mcp stdio`）只暴露 3 个元工具：`lceda-pro.help`、`lceda-pro.discover`、`lceda-pro.call`；先 `discover` 当前 class/method 与参数 schema，再用 `lceda-pro.call` 调用，不要凭空拼方法名。
-- 托管施工优先用 WishBoard 驱动（`wishboard lceda init/tree/evidence/export/autoroute/close` 或 MCP `lceda.*`），它固化了实测通过的打开/激活/等待/取证/导出/布线顺序；需要细粒度画图时再用 `lceda-pro invoke` 写 Source API。
+- 托管施工优先用 WishBoard 驱动（`wishboard lceda init/build/tree/evidence/export/autoroute/close` 或 MCP `lceda.*`），它固化了实测通过的打开/激活/等待/写入/对账/取证/导出/布线顺序；需要细粒度画图时再用 `lceda-pro invoke` 写 Source API。空骨架最小电路闭环可直接 `wishboard lceda build --circuit minimal_blinky`（写原理图 → 写后 ERC/网表对账 → 导入 PCB/板框/布局）。
 
 ## 施工原则
 
@@ -22,7 +22,7 @@ description: >-
 2. **每个里程碑留档**：完成规格确认、原理图、ERC、布局、布线、DRC、导出时，调用侧车 `drive.checkpoint` 打快照，并用 `drive.narrate` 推送当前进度与截图。
 3. **写入纪律**：
    - 优先用 `SCH_Source*` / `PCB_Source*` 批量写入；单次 `invoke` 分批 20–25 个器件，大段代码用 `--code-file`；`invoke` 的代码必须顶层 `return`（不要用 `(async()=>{...})()` 包起来当表达式）。
-   - 写后等屏障：读网表 / DRC 前 `waitForAllDocsConsistent`，读磁盘前 `waitForPersistReady`。
+   - 写后等屏障：读网表 / DRC 前 `waitForAllDocsConsistent`，读磁盘前 `waitForPersistReady`。4.1.128 实测：`SCH_SourcePrimitiveWire.add` 跨调用导线组必须每段显式写同一 `net` 才会并网，仅端点相接会悬空；写后以实际网表逐引脚对账为准（细节见 `schematic-playbook.md`）。
    - `invoke` 的 `ok:true` 只代表 JS 跑完，必须检查 `value` 里的业务结果。
    - 引脚坐标用 `getAllPinsByPrimitiveId()` 读回，不自行推算。
 4. **失败处理**：读错误原文 → 归类 → 小步修复重试；连续修不好就回退到最近检查点、换策略或请用户接管，不连环盲改。
@@ -57,8 +57,8 @@ description: >-
 ## 侧车工具（若已连接 wishboard MCP）
 
 - 驾驶：`drive.start` · `drive.status` · `drive.narrate` · `drive.checkpoint` · `drive.rollback` · `drive.pause` · `drive.set_grade`
-- EDA 托管驱动：`lceda.init` · `lceda.tree` · `lceda.evidence` · `lceda.export` · `lceda.autoroute` · `lceda.close`
+- EDA 托管驱动：`lceda.init` · `lceda.build` · `lceda.tree` · `lceda.evidence` · `lceda.export` · `lceda.autoroute` · `lceda.close`
 - 质量与交付：`qa.verify` · `qa.record` · `qa.diff` · `qa.export`
 - 知识库与规格：`kb.blocks` · `kb.rules` · `spec.card`
 
-> CLI 对应：`wishboard lceda init|tree|evidence|export|autoroute|close`。
+> CLI 对应：`wishboard lceda init|build|tree|evidence|export|autoroute|close`。
