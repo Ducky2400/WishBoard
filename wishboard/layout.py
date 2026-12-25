@@ -7,7 +7,10 @@
 - L4 连接器贴边，USB-C 开口朝最近的板边
 - L5 丝印越板框 / 压焊盘 / 文字互相重叠
 - L6 布线角度：每段走线方向为 45° 的整数倍（0°/45°/90°/135°…）
+- L7 转角：直角/回勾（≥89.5°）判 fail，>50° 的软折判 warn
 - L8 工艺下限：过孔外径/内径、过孔与焊盘尺寸关系、线宽、丝印文字（对齐嘉立创常规多层工艺）
+- L9 走线穿器件：同面器件本体范围内的非引脚出线（观感/返修提示，warn）
+- L10 T 型分叉：分支端点搭在主线中段，或多段端点堆在同一点（非焊盘/过孔）
 
 单位：mil；坐标系与 EDA PCB 文档一致（Y 向上）。
 """
@@ -36,6 +39,16 @@ DEFAULT_RULES: dict[str, float] = {
     "min_trace_width_mil": 3.5,
     "silk_height_min_mil": 32.0,
     "silk_stroke_min_mil": 6.0,
+    # 转角：理想 45° 折；>45°+5° 记「软折」，≥89.5° 记直角/回勾（硬失败）
+    "max_corner_turn_deg": 45.0,
+    "corner_soft_tol_deg": 5.0,
+    "corner_right_angle_deg": 89.5,
+    # 转角只判「像样的段」：<5mil 是焊盘入口台阶，坐标取整后方向会跳，不能用来判转角
+    "min_corner_length_mil": 5.0,
+    # T 型分叉/端点落在别的线段上：判定容差
+    "junction_tolerance_mil": 0.6,
+    # 走线穿器件：器件本体 bbox 收缩量（避免丝印外框边界误判）
+    "body_shrink_mil": 2.0,
 }
 
 # 封装外廓取图形层并集（与示范板 component_boxes 的口径一致）
@@ -470,6 +483,15 @@ def _parse_board(objects: list[dict], fps: dict[str, dict]) -> dict:
                 "center": (raw["x"] + pc[0], raw["y"] + pc[1]),
             })
         title = fp.get("title") or ""
+        pad_layers = {int(p["layer"]) for p in pads_world}
+        if 12 in pad_layers:
+            side = "both"
+        elif pad_layers and pad_layers <= {1}:
+            side = "top"
+        elif pad_layers and pad_layers <= {2}:
+            side = "bottom"
+        else:
+            side = "unknown"
         components.append({
             "designator": designator,
             "footprint": title,
@@ -478,6 +500,7 @@ def _parse_board(objects: list[dict], fps: dict[str, dict]) -> dict:
             "angle": raw["angle"],
             "bbox": world_body,
             "pads": pads_world,
+            "side": side,
             "is_connector": _is_connector(designator, title),
             "is_usb": _is_usb(title),
             "is_rework": _is_rework(designator, title, pads_world),
@@ -597,8 +620,68 @@ def _fmt_box(b) -> str:
     return f"x[{b[0]:.1f},{b[2]:.1f}] y[{b[1]:.1f},{b[3]:.1f}]"
 
 
+def _point_seg(px: float, py: float, x1: float, y1: float, x2: float, y2: float) -> tuple[float, float]:
+    """点到线段的距离与投影参数 t（0..1）。"""
+    dx, dy = x2 - x1, y2 - y1
+    l2 = dx * dx + dy * dy
+    if l2 <= 1e-12:
+        return math.hypot(px - x1, py - y1), 0.0
+    t = ((px - x1) * dx + (py - y1) * dy) / l2
+    tc = max(0.0, min(1.0, t))
+    return math.hypot(px - (x1 + tc * dx), py - (y1 + tc * dy)), t
+
+
+def _seg_crosses_rect(x1: float, y1: float, x2: float, y2: float, box) -> bool:
+    """线段与矩形是否相交（Liang–Barsky 裁剪）。"""
+    x0, y0, xa, ya = box
+    dx, dy = x2 - x1, y2 - y1
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, x1 - x0), (dx, xa - x1), (-dy, y1 - y0), (dy, ya - y1)):
+        if abs(p) < 1e-12:
+            if q < 0:
+                return False
+            continue
+        r = q / p
+        if p < 0:
+            if r > t1:
+                return False
+            t0 = max(t0, r)
+        else:
+            if r < t0:
+                return False
+            t1 = min(t1, r)
+    return t0 <= t1
+
+
+def _pad_hit(pads: list[dict], x: float, y: float, layer: int) -> bool:
+    for p in pads:
+        if p.get("layer") not in (layer, 12) and layer != 12:
+            continue
+        b = p["bbox"]
+        if b[0] - 0.5 <= x <= b[2] + 0.5 and b[1] - 0.5 <= y <= b[3] + 0.5:
+            return True
+    return False
+
+
+def _component_side(c: dict) -> str:
+    """器件装配面：贴片脚都在顶层→top、都在底层→bottom，含通孔脚→both。"""
+    side = c.get("side")
+    if side:
+        return side
+    layers = {int(p.get("layer") or 0) for p in c.get("pads") or []}
+    if not layers:
+        return "unknown"
+    if 12 in layers or 11 in layers or 15 in layers:
+        return "both"
+    if layers == {1}:
+        return "top"
+    if layers == {2}:
+        return "bottom"
+    return "unknown"
+
+
 def check_layout(snapshot: dict, rules: dict[str, float] | None = None) -> dict:
-    """对快照跑 L1–L6，返回可落盘 JSON 的检查报告；不修改任何文件。"""
+    """对快照跑 L1–L10，返回可落盘 JSON 的检查报告；不修改任何文件。"""
     rr = dict(DEFAULT_RULES)
     rr.update(rules or {})
     outline: Outline = snapshot["outline"]
@@ -773,7 +856,7 @@ def check_layout(snapshot: dict, rules: dict[str, float] | None = None) -> dict:
             f"层 {layer} 有 {g['count']} 段 <{min_len:g}mil 微段（最长 {g['max_len']:.2f}mil），按口径不计入角度违规",
             layer=layer, segments=g["count"], max_length_mil=round(g["max_len"], 3))
 
-    # L8 工艺下限：过孔 / 线宽 / 丝印（嘉立创常规多层工艺，官方工艺表）
+    # 公共铜对象（L7/L9/L10 与 L8 共用）
     vias: list[dict] = list(snapshot.get("vias") or [])
     all_pads: list[dict] = list(snapshot.get("board_holes") or [])
     for c in comps:
@@ -781,10 +864,131 @@ def check_layout(snapshot: dict, rules: dict[str, float] | None = None) -> dict:
             bb = p["bbox"]
             all_pads.append({
                 "num": p["num"],
+                "layer": p["layer"],
                 "bbox": bb,
                 "short_mil": min(bb[2] - bb[0], bb[3] - bb[1]),
                 "owner": c["designator"],
             })
+    via_pts = [(float(v.get("x") or 0.0), float(v.get("y") or 0.0),
+                float(v.get("diameter_mil") or 0.0)) for v in vias]
+
+    def _on_copper(px: float, py: float, layer: int) -> bool:
+        if _pad_hit(all_pads, px, py, layer):
+            return True
+        return any(math.hypot(px - vx, py - vy) <= d / 2 + 0.5 for vx, vy, d in via_pts)
+
+    # L7 转角：理想 45° 折；>50° 记软折（warn），≥89.5° 记直角/回勾（fail）
+    max_turn = float(rr["max_corner_turn_deg"])
+    soft_turn = max_turn + float(rr["corner_soft_tol_deg"])
+    right_turn = float(rr["corner_right_angle_deg"])
+    corner_len = float(rr["min_corner_length_mil"])
+    verts: dict[tuple[int, str], dict[tuple[float, float], list[tuple[float, float]]]] = {}
+    for t in tracks:
+        (x1, y1), (x2, y2) = t["start"], t["end"]
+        if math.hypot(x2 - x1, y2 - y1) < min_len:
+            continue
+        key = (int(t.get("layer") or 0), str(t.get("net") or ""))
+        b = verts.setdefault(key, {})
+        b.setdefault((round(x1, 2), round(y1, 2)), []).append((x2, y2))
+        b.setdefault((round(x2, 2), round(y2, 2)), []).append((x1, y1))
+    corner_groups: dict[tuple[int, str], dict] = {}
+    soft_groups: dict[tuple[int, str], dict] = {}
+    for (layer, net), b in verts.items():
+        for (kx, ky), others in b.items():
+            if len(others) != 2 or _on_copper(kx, ky, layer):
+                continue
+            (ax, ay), (bx, by) = others
+            l1 = math.hypot(ax - kx, ay - ky)
+            l2 = math.hypot(bx - kx, by - ky)
+            if l1 < corner_len or l2 < corner_len:
+                continue
+            cosv = ((ax - kx) * (bx - kx) + (ay - ky) * (by - ky)) / (l1 * l2)
+            ang = math.degrees(math.acos(max(-1.0, min(1.0, cosv))))
+            turn = 180.0 - ang      # 0=直行，45=45°折，90=直角，180=原路回勾
+            if turn <= max_turn + angle_tol + 1e-9:
+                continue
+            bucket = corner_groups if turn >= right_turn - angle_tol else soft_groups
+            g = bucket.setdefault((layer, net), {"count": 0, "max": 0.0, "sample": None})
+            g["count"] += 1
+            if turn > g["max"]:
+                g["max"] = turn
+                g["sample"] = [round(kx, 1), round(ky, 1)]
+    for (layer, net), g in sorted(corner_groups.items(), key=lambda kv: (-kv[1]["count"], kv[0])):
+        add("corner_right_angle", "fail",
+            f"层 {layer} 网络 {net or '?'} 有 {g['count']} 处直角/回勾转角（最大 {g['max']:.1f}°；90° 与 180° 都禁用）",
+            layer=layer, net=net, corners=g["count"], max_turn_deg=round(g["max"], 2), sample=g["sample"])
+    for (layer, net), g in sorted(soft_groups.items(), key=lambda kv: (-kv[1]["count"], kv[0])):
+        add("corner_soft", "warn",
+            f"层 {layer} 网络 {net or '?'} 有 {g['count']} 处转角 {g['max']:.1f}°（>50°，不走标准 45° 折，观感斜扭）",
+            layer=layer, net=net, corners=g["count"], max_turn_deg=round(g["max"], 2), sample=g["sample"])
+
+    # L9 走线穿器件：同面器件的本体范围内，不应有既非本器件焊盘出线、也非焊盘间互连的走线
+    bottom_layer = 16 if any(int(t.get("layer") or 0) == 16 for t in tracks) else 2
+    shrink = float(rr["body_shrink_mil"])
+    through: dict[tuple[str, str], dict] = {}
+    for c in comps:
+        side = _component_side(c)
+        if side not in ("top", "bottom"):
+            continue
+        layer = 1 if side == "top" else bottom_layer
+        b = c["bbox"]
+        box = (b[0] + shrink, b[1] + shrink, b[2] - shrink, b[3] - shrink)
+        if box[2] <= box[0] or box[3] <= box[1]:
+            continue
+        for t in tracks:
+            if int(t.get("layer") or 0) != layer or not t.get("net"):
+                continue
+            (x1, y1), (x2, y2) = t["start"], t["end"]
+            if not _seg_crosses_rect(x1, y1, x2, y2, box):
+                continue
+            if _pad_hit(c["pads"], x1, y1, layer) or _pad_hit(c["pads"], x2, y2, layer):
+                continue      # 焊盘出线 / 本器件两脚互连：属于正常连接
+            g = through.setdefault((c["designator"], str(t.get("net") or "")), {"count": 0, "sample": None})
+            g["count"] += 1
+            if g["sample"] is None:
+                g["sample"] = [round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)]
+    for (des, net), g in sorted(through.items(), key=lambda kv: (-kv[1]["count"], kv[0])):
+        add("track_through_component", "warn",
+            f"{des} 本体下方有 {g['count']} 段网络 {net or '?'} 走线穿过（同面器件体内走线，影响观感与返修空间）",
+            part=des, net=net, segments=g["count"], sample=g["sample"])
+
+    # L10 T 型分叉：端点落在别的走线中段（分支搭在主线上），或 ≥3 段端点堆在同一点
+    jtol = float(rr["junction_tolerance_mil"])
+    jgroups: dict[tuple[int, str], list[dict]] = {}
+    for idx, t in enumerate(tracks):
+        (x1, y1), (x2, y2) = t["start"], t["end"]
+        if not t.get("net") or math.hypot(x2 - x1, y2 - y1) < min_len:
+            continue
+        key = (int(t.get("layer") or 0), str(t.get("net") or ""))
+        jgroups.setdefault(key, []).append({"i": idx, "p1": (x1, y1), "p2": (x2, y2)})
+    tee_hits: dict[tuple[int, str], dict] = {}
+    for (layer, net), segs in jgroups.items():
+        for s in segs:
+            for px, py in (s["p1"], s["p2"]):
+                if _on_copper(px, py, layer):
+                    continue
+                interior = coincident = 0
+                for o in segs:
+                    if o["i"] == s["i"]:
+                        continue
+                    d, tt = _point_seg(px, py, *o["p1"], *o["p2"])
+                    if d > jtol:
+                        continue
+                    if 1e-6 < tt < 1 - 1e-6:
+                        interior += 1
+                    else:
+                        coincident += 1
+                if interior >= 1 or coincident >= 2:
+                    g = tee_hits.setdefault((layer, net), {"count": 0, "sample": None})
+                    g["count"] += 1
+                    if g["sample"] is None:
+                        g["sample"] = [round(px, 1), round(py, 1)]
+    for (layer, net), g in sorted(tee_hits.items(), key=lambda kv: (-kv[1]["count"], kv[0])):
+        add("track_t_junction", "warn",
+            f"层 {layer} 网络 {net or '?'} 有 {g['count']} 处 T 型分叉（分支端点搭在主线/多段端点重合，非焊盘非过孔）",
+            layer=layer, net=net, junctions=g["count"], sample=g["sample"])
+
+    # L8 工艺下限：过孔 / 线宽 / 丝印（嘉立创常规多层工艺，官方工艺表）
 
     # 8.1 过孔外径 / 内径：按 (外径, 内径) 组合聚合，避免几百条重复发现
     via_groups: dict[tuple[float, float], dict] = {}
@@ -869,9 +1073,12 @@ def check_layout(snapshot: dict, rules: dict[str, float] | None = None) -> dict:
         ("L4", "连接器贴边/开口", lambda f: f["code"] in ("connector_not_on_edge", "usb_opening_away", "usb_orientation_unknown")),
         ("L5", "丝印避让", lambda f: f["code"] in ("silk_outside", "silk_over_pad", "silk_text_overlap")),
         ("L6", "布线角度（45° 整数倍）", lambda f: f["code"] == "track_off_45"),
+        ("L7", "转角（禁直角/回勾，软折提示）", lambda f: f["code"] in ("corner_right_angle", "corner_soft")),
         ("L8", "工艺下限（过孔/线宽/丝印）", lambda f: f["code"] in (
             "via_outer_too_small", "via_hole_too_small", "via_in_pad",
             "track_too_thin", "silk_text_too_small", "silk_stroke_too_thin")),
+        ("L9", "走线穿器件", lambda f: f["code"] == "track_through_component"),
+        ("L10", "T 型分叉", lambda f: f["code"] == "track_t_junction"),
     ]
     checks = []
     for cid, name, pred in check_defs:

@@ -26,7 +26,7 @@
 
 ### 布局（→ 检查点 `pcb_placed`）
 - [ ] 器件数、网络数与原理图一致（迁移后先核对再继续）
-- [ ] 布局后跑 `wishboard lceda layout-check --run <id>`：外廓重叠 = 0（L1）、邻件间隙满足 SMT 回流基线 ≥ 20mil / 连接器/SOT-23/按键等返修区目标 ≥ 40mil（L2，返修目标低于 40mil 报 warn）、板框包住旋转外廓（L3）、连接器贴边且 USB-C 开口朝外（L4）、丝印不越板框/不压焊盘/文字不重叠（L5）；布完线/清理后再跑一次核对 L6 走线角度（≥2mil 段按 45° 整数倍判，<2mil 微段单列）与 L8 工艺下限（过孔 0.45/0.2mm、过孔不大于焊盘、线宽 ≥3.5mil、丝印字高 ≥32mil）；报告落盘 `artifacts/layout_check.json`，并继续放大看图确认（示范板实测数据见 example README）
+- [ ] 布局后跑 `wishboard lceda layout-check --run <id>`：外廓重叠 = 0（L1）、邻件间隙满足 SMT 回流基线 ≥ 20mil / 连接器/SOT-23/按键等返修区目标 ≥ 40mil（L2，返修目标低于 40mil 报 warn）、板框包住旋转外廓（L3）、连接器贴边且 USB-C 开口朝外（L4）、丝印不越板框/不压焊盘/文字不重叠（L5）；布完线/清理后再跑一次核对 L6 走线角度（≥2mil 段按 45° 整数倍判，<2mil 微段单列）、L7 转角（直角/回勾 fail、软折 warn）、L8 工艺下限（过孔 0.45/0.2mm、过孔不大于焊盘、线宽 ≥3.5mil、丝印字高 ≥32mil）、L9 穿器件与 L10 T 型分叉（warn，逐条确认）；报告落盘 `artifacts/layout_check.json`，并继续放大看图确认（示范板实测数据见 example README）
 - [ ] 焊接/SMT/DFA 核对：细间距连接器绿油桥与无未填充盘中孔；SMD+THT 混装顺序与 THT 地焊盘热焊盘（`Divergent` 并回读确认）；同封装方向/极性/位号可读（不被走线、过孔或底层铜压住）；除贴边连接器外器件离板边 ≥ 1–2mm；低密度原型可不加 fiducials/拼板但写明评估结论
 - [ ] 板框不超尺寸上限；**外形先有审美与工程理由**：默认贴合内容、比例均衡的圆角矩形（`radius` 核对四角弧线不切器件/铜/丝印）；只有外壳限位/避让大件/安装耳等真实结构需求时才用任意简单多边形（`points` 世界坐标 Y 向上，≥3 顶点、面积>0、不自相交，`validate_ir` 校验）；不为消空白切单个小凸台/锯齿缺口。逐段检查器件、铜皮、丝印距板边余量；安装孔数量/孔径/位置正确，孔周围禁布、孔内不显示多余焊盘号
 - [ ] 连接器靠边、**开口朝板外/板边**（不是朝板内），且**连接器本体/外廓完整落在板框内、不出板**；旋转/导入后回读焊盘、槽孔与本体世界坐标并放大看 `pcb.png` 确认（示范板的 USB-C `rotation=180` 与板上边余量见 example README，按当前器件几何核算）；大件先摆定
@@ -42,7 +42,7 @@
 - [ ] 看 `artifacts/autoroute.json`：`status == pass`（作业 `completed`，DRC `passed` 且无 `incomplete`，飞线 `after.ratlines == 0`，PCB 网络数 > 0）；`partial/failed` 不得声称布通，按规范重试/回退/手工修
 - [ ] **最终布线证据只认一条**：未人工改铜时看 `autoroute.json` 的 `pass`；做过人工补铜/后处理后**禁止再跑 `autoroute --mode keep`**，改用只读 `wishboard lceda measure` 落盘 `artifacts/route_measure.json`，确认 `status == pass`（飞线 0、DRC 0、网络数 > 0、非只读操作不改铜）
 - [ ] 线宽分级达标（核对 `tracks.min_width_mil / max_width_mil` 与 `widths_mil`）；电源主干加粗、细间距扇出只做短段
-- [ ] **走线几何达标**：所有走线段方向为 45° 的整数倍（0°/45°/90°/135°…），折线优先 45° 转向，无 90° 直角/锐角折点、任意角斜线、<2mil 碎线与悬空死端；布完/清理后复跑 `wishboard lceda layout-check`，核对 L6 `布线角度（45° 整数倍）` pass 并看 `pcb.png` 放大复核
+- [ ] **走线几何达标**：所有走线段方向为 45° 的整数倍（0°/45°/90°/135°…），折线优先 45° 转向，无 90° 直角/锐角折点、任意角斜线、<2mil 碎线与悬空死端；布完/清理后复跑 `wishboard lceda layout-check`，核对 L6 `布线角度（45° 整数倍）` 与 L7 `转角`（直角/回勾 0、软折清零）pass，并看 `pcb.png` 放大复核
 - [ ] **走线观感达标（美化/重排时必查，`pcb-playbook.md` §走线美化）**：成稿段数不多于原板（拆碎即不合格）；开阔区无碎步阶梯（<7.5mil 短段只在焊盘扇出内）；90° 折点只剩那些「倒角即违反间距」的夹缝位，并在交付说明里逐条点名；跨链自碰撞复检做过（新几何自身当障碍复检，冲突链已回退）；L6 是在**写回保存后的真实几何**上跑过（EDA 合并同向线段会引入 1–3° 微偏，需按过孔端吸附重写）；间距阈值先用原板自校准，最终以真 DRC 为准
 - [ ] **覆铜验收**：底层 GND 覆铜已重建铜区并回读 `pours/poured_count`，地平面未被电源长走线切槽，净空区/连接器/安装孔禁布区不覆铜；低密度双面板默认底层整面 GND + 顶层走线，双面实心铺铜须确认预览可读；SMD GND 有短桩+过孔下地，连接器外壳地焊盘已并入地；THT 地焊盘热焊盘回读 `Divergent`
 - [ ] 打开 `artifacts/pcb_autoroute.png` / `pcb.png` 目视检查：走线角度与几何（45° 整数倍、无直角/锐角、无碎线死端）、电源线宽、绕远、瓶颈、孤岛/天线 stub、净空、丝印（按键/接口/极性标识）；并放大确认走线没有穿过连接器本体/机械槽孔、开关/按键中心（DRC 可能不报），**连接器同网络的多焊盘/外壳脚全部连通（无飞线、无 `No Connection`）**；旋转 180° 器件的位号已复核未倒置，丝印不被走线/过孔穿过、不越出板边/圆角；覆铜后放大看热焊盘/地连接与铜皮孤岛
@@ -131,7 +131,7 @@ MCP 侧车：`lceda.init` / `lceda.tree` / `lceda.evidence` / `lceda.export` / `
 |---|---|---|
 | `skill/SKILL.md` | 施工纪律（查文档、写后等屏障、分批、读回 value、失败回退、看效果再收工、自动布线按规范） | 看门狗 + Q1/Q4；纪律靠模型遵守 |
 | `references/schematic-playbook.md` | 原理图版面、分块按功能/可读性（不设块数上限）、按需多页、显式 NC、逐块画法、ERC 修复、PNG 自检 | `circuit.validate_ir`（`blocks`/`no_connects` 结构）+ D1 + D3(`erc`) + 目视记录 |
-| `references/pcb-playbook.md` | 结构先行、布局、DFA/SMT、去耦距离目标、网络类线宽、45° 走线几何、地缝合、DRC、导出与渲染图自检 | D2 + D3(`drc`/`netlist`) + D4(`bom`) + `layout-check` L1–L6 + 目视记录 |
+| `references/pcb-playbook.md` | 结构先行、布局、DFA/SMT、去耦距离目标、网络类线宽、45° 走线几何、地缝合、DRC、导出与渲染图自检 | D2 + D3(`drc`/`netlist`) + D4(`bom`) + `layout-check` L1–L10 + 目视记录 |
 | `references/autoroute-spec.md` | 自动布线参数/轮询取消、衡量口径、分级与回退、视觉自检清单 | `autoroute.*` / `route_measure.*` 实测摘要 + `artifacts/autoroute.json` / `route_measure.json`；不替代 D3 |
 | `references/checklists.md` | 阶段验收与证据记录 | D1–D5 全量 + 自动取证入口 |
 | `references/lceda-api-notes.md` | 4.1.128 EDA API 行为备忘与坑（按需读，签名现查 `doc api`） | 无自动检查；用于直接写 Source API / 排查异常 |

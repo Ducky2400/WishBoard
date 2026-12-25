@@ -67,7 +67,7 @@ def test_good_layout_passes_all_checks():
     r = check_layout(snap)
     assert r["ok"] is True
     assert r["summary"]["status"] == "pass"
-    assert [c["status"] for c in r["checks"]] == ["pass"] * 7
+    assert [c["status"] for c in r["checks"]] == ["pass"] * len(r["checks"])
 
 
 def test_overlap_and_clearance_levels():
@@ -215,6 +215,73 @@ def test_via_larger_than_pad_is_via_in_pad():
     hit = [f for f in r["findings"] if f["code"] == "via_in_pad"]
     assert hit and hit[0]["owner"] == "U1" and hit[0]["pad_short_mil"] == 11.0
     assert r["ok"] is False
+
+
+def test_corner_turn_flags_right_angle_and_reversal():
+    snap = _snap([], tracks=[
+        _track(0, 0, 100, 0, net="N1"),
+        _track(100, 0, 100, 100, net="N1"),      # 直角
+        _track(100, 100, 200, 100, net="N1"),    # 直角
+    ])
+    r = check_layout(snap)
+    hits = [f for f in r["findings"] if f["code"] == "corner_right_angle"]
+    assert hits and hits[0]["corners"] == 2
+    assert hits[0]["max_turn_deg"] == 90.0
+    assert r["ok"] is False
+
+    ok = _snap([], tracks=[
+        _track(0, 200, 100, 300, net="N2"),      # 45°
+        _track(100, 300, 200, 300, net="N2"),
+    ])
+    r2 = check_layout(ok)
+    assert not [f for f in r2["findings"] if f["code"] in ("corner_right_angle", "corner_soft")]
+
+    # 60° 软折：只 warn（该段本身也会被 L6 判非 45°）
+    soft = _snap([], tracks=[
+        _track(0, 500, 100, 500, net="N3"),
+        _track(100, 500, 150, 587, net="N3"),    # 约 60°
+    ])
+    r3 = check_layout(soft)
+    assert [f for f in r3["findings"] if f["code"] == "corner_soft"]
+
+
+def test_corner_at_pad_center_is_excluded():
+    comp = _comp("R1", (0, 0, 200, 100))
+    comp["pads"] = [{"num": "1", "layer": 1, "bbox": (90, 40, 110, 60), "hole": 0, "center": (100, 50)}]
+    snap = _snap([comp], tracks=[
+        _track(100, 50, 100, 150, net="N1"),
+        _track(100, 50, 200, 50, net="N1"),
+    ])
+    r = check_layout(snap)
+    assert not [f for f in r["findings"] if f["code"] == "corner_right_angle"]
+
+
+def test_t_junction_on_wire_middle():
+    snap = _snap([], tracks=[
+        _track(0, 0, 200, 0, net="N1"),
+        _track(100, 0, 100, 100, net="N1"),      # 分支端点落在主线中段
+    ])
+    r = check_layout(snap)
+    hits = [f for f in r["findings"] if f["code"] == "track_t_junction"]
+    assert hits and hits[0]["junctions"] == 1
+    assert r["ok"] is True                     # T 型分叉按 warn 计，不算硬失败
+
+
+def test_trace_through_component_body():
+    comp = _comp("U1", (300, 300, 400, 400), footprint="QFN")
+    comp["pads"] = [
+        {"num": "1", "layer": 1, "bbox": (295, 340, 305, 360), "hole": 0, "center": (300, 350)},
+        {"num": "2", "layer": 1, "bbox": (395, 340, 405, 360), "hole": 0, "center": (400, 350)},
+    ]
+    snap = _snap([comp], tracks=[_track(250, 350, 450, 350, net="SIG")])
+    r = check_layout(snap)
+    hits = [f for f in r["findings"] if f["code"] == "track_through_component"]
+    assert hits and hits[0]["part"] == "U1" and hits[0]["net"] == "SIG"
+
+    # 从焊盘向外出线不算穿器件
+    snap2 = _snap([comp], tracks=[_track(300, 350, 250, 350, net="SIG")])
+    r2 = check_layout(snap2)
+    assert not [f for f in r2["findings"] if f["code"] == "track_through_component"]
 
 
 def test_text_bbox_center_and_bottom_origin():
