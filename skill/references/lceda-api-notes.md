@@ -20,7 +20,7 @@
 8. `.eprj3` 是双向同步目录：**不要直接读写工程文件**，磁盘改动会和编辑器竞争、可能损坏工程；走 API。仅当编辑器关闭或明确接受风险时才碰文件。
 9. CLI 开的会话 `session close --destroy`；用户开的会话不关。
 10. PowerShell 抓不到该程序 stdout：`& lceda-pro --help | Out-String` 或重定向到文件。
-11. **每个会话开始先探测安装**：`wishboard lceda detect`（只读，不启动编辑器）。它给出发行版（`lceda-pro` / `easyeda-pro`）、安装目录、绝对可执行文件、版本、构建号、是否在 PATH；`ok:false` 时停下来请用户装 v4.1.70+，不要自己下载安装。两个发行版同时存在（`ambiguous:true`）时先问用户驱动哪一个，不要混用会话。
+11. **每个会话开始先探测安装**：`wishboard lceda detect`（只读，不启动编辑器）。它给出发行版（`lceda-pro` / `easyeda-pro`）、安装目录、绝对可执行文件、版本、构建号、是否在 PATH；`ok:false` 时停下来请用户装 v4.1.70+，不要自己下载安装。两个发行版同时存在（`ambiguous:true`）时先问用户驱动哪一个，不要混用会话。没有 Python/venv 的机器用 `scripts/detect_lceda.ps1`（Windows PowerShell 5.1+，字段与 CLI 一致，`-Text` 出摘要、`-NoProbe` 只查路径）。
 12. **按版本门槛选 API**：Source 创建/更新 ≥4.1.83，`SCH_SourcePin.getGeometry` ≥4.1.91，`waitForPersistReady`/`getPersistState` ≥4.1.106，`waitForAllDocsConsistent` ≥4.1.118。缺屏障时回退画布 API 并显式核对产物，不要读旧快照。
 13. **`doc` 必须渐进查询**：裸 `doc api` / `doc format` 会把整个命名空间（约 6 万字符）灌进上下文。顺序是 `--search <英文关键词>` → `--class-name` → `--method-name`；搜索结果上限 50 条（`total` 是真实数量）。确实需要全量时重定向到 `tmp/` 文件再按行读。
 14. **生成工程文件先 `format validate --file <path>`**：它接受 DOCHEAD 记录流（整文件/整工程导出），不是 `.eprj3` 目录清单；注意顶层 `ok:true` 与 `value.ok:false` 可同时出现，要看 `value.summary` / `value.problems`。
