@@ -128,6 +128,7 @@
    5. 丝印压焊盘、字符方向不一致、极性缺失；
    6. 板框与安装孔。
 3. 每修一轮等屏障再复跑，直到 **DRC 0 errors**（`state=="passed"` 且 `totalCount==0`、`failedItems==0`）；warnings 逐条解释或修掉。
+   - **两轮不降即熔断（MUST）**：同一类问题的违规数（DRC 条数或 `layout-check` 某一项的 fail/warn 数）连续 2 轮修复后没有下降，就停手、回滚到上一个检查点，回到布局/规则上找根因，不许第 3 轮硬试。计数要落盘（`drc_history` / 报告 JSON），不能凭"感觉好点了"。
 4. 记录证据到 `verification.json`（推荐直接由 `lceda evidence` 自动写入）：
    - `erc.errors` / `erc.warnings`
    - `drc.errors` / `drc.warnings` / `drc.passed` / `drc.incomplete` / `drc.source`
@@ -272,7 +273,7 @@
 - [ ] ERC 0 错、DRC 0 错、网表一致，证据已由 `lceda evidence` 自动采集（D3 pass）
 - [ ] 自动布线初轮 `pass`（`artifacts/autoroute.json`）或人工后处理后只读量测 `pass`（`artifacts/route_measure.json`）；`pcb.png` / `schematic.png` 已目视自检
 - [ ] 布线几何：所有线段方向为 45° 整数倍（`wishboard lceda layout-check` L6 pass），折线以 45° 转向为主、无 90° 直角/锐角折点、无任意角斜线/碎段/悬空死端；飞线 0、DRC 0
-- [ ] 转角与拓扑：`layout-check` 的 L7 直角/回勾 = 0、软折清零；L10 T 型分叉 = 0（有例外逐条写明位置与原因）；L9 穿器件逐条确认（器件体内走线只允许是无法外移的短扇出，并在交付说明点名）
+- [ ] 转角与拓扑：`layout-check` 的 L7 直角/回勾 = 0、软折清零；L10 T 型分叉 = 0、L11 同网并行冗余 = 0（有例外逐条写明位置与原因）；L9 穿器件逐条确认（器件体内走线只允许是无法外移的短扇出，并在交付说明点名）
 - [ ] 工艺下限：L8 pass —— 过孔外径 ≥17.7 mil、内径 ≥7.9 mil、无 via-in-pad、线宽 ≥3.5 mil、丝印字高/笔画达标（低于下限时不靠"工厂也许能做"放行，要有书面确认）
 - [ ] Gerber/BOM/坐标/PDF/渲染图齐全（`lceda export`），BOM 核对证据已记录（D4 pass）
 - [ ] 交付工程已关闭会话、复制到全新目录，QA `order_ready = 是`

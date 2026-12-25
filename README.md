@@ -196,6 +196,7 @@ wishboard case validate --dir cases --replay
 ├── examples/usb_c_3v3_breakout/  第二块端到端验证板示范（外部 IR + live 后处理脚本 + 实测记录）
 ├── docs/architecture.md     架构：托管循环、旁观协议、检查点策略、知识库
 ├── docs/open-source-review-easyeda-agent.md  同类开源方案对标（架构差异、可学点、已吸收/未吸收）
+├── docs/open-source-review-lceda-layout-skill.md  同类开源方案对标（判据 ID、熔断纪律、未吸收项）
 ├── docs/pcb-routing-decisions-foc1503.md     FOC1503 布线决策记录（v7/v8 实验与复检）
 ├── kb/                      参考工法库（registry.json / rules.json / verification.example.json，拓展方向）
 ├── spec/                    BoardSpec JSON Schema 与 A 类字段表

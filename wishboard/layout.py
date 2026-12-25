@@ -11,6 +11,7 @@
 - L8 工艺下限：过孔外径/内径、过孔与焊盘尺寸关系、线宽、丝印文字（对齐嘉立创常规多层工艺）
 - L9 走线穿器件：同面器件本体范围内的非引脚出线（观感/返修提示，warn）
 - L10 T 型分叉：分支端点搭在主线中段，或多段端点堆在同一点（非焊盘/过孔）
+- L11 同网并行冗余：同一网络在同一层并排两条线（夹角 ≤5°、间距 <2W、纵向重叠 ≥20mil）
 
 单位：mil；坐标系与 EDA PCB 文档一致（Y 向上）。
 """
@@ -49,6 +50,11 @@ DEFAULT_RULES: dict[str, float] = {
     "junction_tolerance_mil": 0.6,
     # 走线穿器件：器件本体 bbox 收缩量（避免丝印外框边界误判）
     "body_shrink_mil": 2.0,
+    # 同网同层并行冗余：两条线夹角 ≤5°、横向间距 <2W、纵向重叠 ≥20mil 视为并行双线
+    "parallel_angle_tol_deg": 5.0,
+    "parallel_gap_widths": 2.0,
+    "parallel_min_overlap_mil": 20.0,
+    "parallel_min_length_mil": 20.0,
 }
 
 # 封装外廓取图形层并集（与示范板 component_boxes 的口径一致）
@@ -988,6 +994,59 @@ def check_layout(snapshot: dict, rules: dict[str, float] | None = None) -> dict:
             f"层 {layer} 网络 {net or '?'} 有 {g['count']} 处 T 型分叉（分支端点搭在主线/多段端点重合，非焊盘非过孔）",
             layer=layer, net=net, junctions=g["count"], sample=g["sample"])
 
+    # L11 同网同层并行冗余：同一网络在同一层并排两条线（夹角小、间距 <2W、纵向有重叠）
+    p_ang = math.sin(math.radians(float(rr["parallel_angle_tol_deg"])))
+    p_gap = float(rr["parallel_gap_widths"])
+    p_ov = float(rr["parallel_min_overlap_mil"])
+    p_len = float(rr["parallel_min_length_mil"])
+    pgroups: dict[tuple[int, str], list[dict]] = {}
+    for t in tracks:
+        if not t.get("net"):
+            continue
+        (x1, y1), (x2, y2) = t["start"], t["end"]
+        L = math.hypot(x2 - x1, y2 - y1)
+        if L < p_len:
+            continue
+        pgroups.setdefault((int(t.get("layer") or 0), str(t["net"])), []).append({
+            "p1": (x1, y1), "p2": (x2, y2), "len": L,
+            "ux": (x2 - x1) / L, "uy": (y2 - y1) / L,
+            "w": float(t.get("width_mil") or 0.0),
+        })
+    parallel: dict[tuple[int, str], dict] = {}
+    for (layer, net), segs in pgroups.items():
+        for i in range(len(segs)):
+            a = segs[i]
+            for j in range(i + 1, len(segs)):
+                b = segs[j]
+                # 共端点视为同一条折线的两段，不算并行双线
+                if min(math.hypot(a["p1"][0] - b["p1"][0], a["p1"][1] - b["p1"][1]),
+                       math.hypot(a["p1"][0] - b["p2"][0], a["p1"][1] - b["p2"][1]),
+                       math.hypot(a["p2"][0] - b["p1"][0], a["p2"][1] - b["p1"][1]),
+                       math.hypot(a["p2"][0] - b["p2"][0], a["p2"][1] - b["p2"][1])) <= 0.5:
+                    continue
+                if abs(a["ux"] * b["uy"] - a["uy"] * b["ux"]) > p_ang:
+                    continue
+                mx = (b["p1"][0] + b["p2"][0]) / 2
+                my = (b["p1"][1] + b["p2"][1]) / 2
+                d = abs((mx - a["p1"][0]) * (-a["uy"]) + (my - a["p1"][1]) * a["ux"])
+                wmax = max(a["w"], b["w"]) or 10.0
+                if d <= 0.2 * wmax or d > p_gap * wmax:
+                    continue
+                t1 = (b["p1"][0] - a["p1"][0]) * a["ux"] + (b["p1"][1] - a["p1"][1]) * a["uy"]
+                t2 = (b["p2"][0] - a["p1"][0]) * a["ux"] + (b["p2"][1] - a["p1"][1]) * a["uy"]
+                ov = min(max(t1, t2), a["len"]) - max(min(t1, t2), 0.0)
+                if ov < p_ov:
+                    continue
+                g = parallel.setdefault((layer, net), {"count": 0, "sample": None})
+                g["count"] += 1
+                if g["sample"] is None:
+                    g["sample"] = [round(a["p1"][0], 1), round(a["p1"][1], 1),
+                                   round(b["p1"][0], 1), round(b["p1"][1], 1)]
+    for (layer, net), g in sorted(parallel.items(), key=lambda kv: (-kv[1]["count"], kv[0])):
+        add("track_parallel_same_net", "warn",
+            f"层 {layer} 网络 {net or '?'} 有 {g['count']} 对同网并行冗余走线（间距 <{p_gap:g}W、重叠 ≥{p_ov:g}mil）",
+            layer=layer, net=net, pairs=g["count"], sample=g["sample"])
+
     # L8 工艺下限：过孔 / 线宽 / 丝印（嘉立创常规多层工艺，官方工艺表）
 
     # 8.1 过孔外径 / 内径：按 (外径, 内径) 组合聚合，避免几百条重复发现
@@ -1079,6 +1138,7 @@ def check_layout(snapshot: dict, rules: dict[str, float] | None = None) -> dict:
             "track_too_thin", "silk_text_too_small", "silk_stroke_too_thin")),
         ("L9", "走线穿器件", lambda f: f["code"] == "track_through_component"),
         ("L10", "T 型分叉", lambda f: f["code"] == "track_t_junction"),
+        ("L11", "同网并行冗余", lambda f: f["code"] == "track_parallel_same_net"),
     ]
     checks = []
     for cid, name, pred in check_defs:

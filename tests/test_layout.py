@@ -284,6 +284,27 @@ def test_trace_through_component_body():
     assert not [f for f in r2["findings"] if f["code"] == "track_through_component"]
 
 
+def test_parallel_same_net_redundant():
+    snap = _snap([], tracks=[
+        _track(0, 0, 200, 0, net="N1"),
+        _track(0, 15, 200, 15, net="N1"),     # 间距 15 < 2W(16)，重叠 200 -> 命中
+        _track(0, 100, 200, 100, net="N2"),  # 不同网络，不算
+        _track(0, 300, 200, 300, net="N1"),  # 同网但离得远，不算
+    ])
+    r = check_layout(snap)
+    hits = [f for f in r["findings"] if f["code"] == "track_parallel_same_net"]
+    assert hits and hits[0]["pairs"] == 1
+    assert r["ok"] is True                       # 并行冗余按 warn 计
+
+    # 同一条折线的两段（共端点）不算并行双线
+    ok = _snap([], tracks=[
+        _track(0, 500, 100, 500, net="N3"),
+        _track(100, 500, 200, 500, net="N3"),
+    ])
+    r2 = check_layout(ok)
+    assert not [f for f in r2["findings"] if f["code"] == "track_parallel_same_net"]
+
+
 def test_text_bbox_center_and_bottom_origin():
     bb = text_bbox({"text": "R1", "x": 100, "y": 50, "font_size": 20, "stroke_width": 2,
                     "origin": "CENTER_MIDDLE", "angle": 0})
