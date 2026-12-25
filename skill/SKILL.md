@@ -30,8 +30,8 @@ description: >-
 6. **人工边界**：只有真实付款下单需要用户亲自确认；工程操作全部直接执行。
 7. **诚实边界**：遇到不可行（电流、面积、热、超纲）要明说并给替代方案；不虚构结果，不在未校验时声称「可下单」。
 8. **交付物**：ERC/DRC、网表校验、BOM 与成本、Gerber/BOM/坐标/PDF/3D（可选）/渲染图、QA 报告、下单清单；给用户打开的工程先复制到全新导出目录，避免回写到用户已打开的旧工程。
-9. **看效果再收工**：每轮原理图/布局/布线/修 DRC 后用 `wishboard lceda export` 导出 `schematic.png` / `pcb.png` 并实际看图。数值和 DRC 会漏掉机械/观感问题：连接器本体与机械槽孔、开关/按键本体中心是否被走线穿过、旋转器件位号是否倒置、板框/丝印是否越界，都要放大看。
-10. **自动布线按规范来**：见 `skill/references/autoroute-spec.md`。自动布线只是候选生成器，`partial` / `failed` 不得声称已布通；手工后处理成稿后**不要再跑 `autoroute --mode keep`**（会写回冗余线），改用只读 `wishboard lceda measure` 取最终指标。
+9. **看效果再收工**：每轮原理图/布局/布线/修 DRC 后用 `wishboard lceda export` 导出 `schematic.png` / `pcb.png` 并实际看图。数值和 DRC 会漏掉机械/观感问题：原理图分块框是否按内容自适应贴合、框线是否与器件/导线/标签/标题栏穿插或块间重叠；走线角度与几何（线段方向须为 45° 整数倍，折线优先 45° 转向，避免直角/锐角、碎线与多余短线）、连接器本体与机械槽孔、开关/按键本体中心是否被走线穿过、旋转器件位号是否倒置、板框/丝印是否越界，都要放大看。
+10. **自动布线按规范来**：见 `skill/references/autoroute-spec.md`。自动布线只是候选生成器，`partial` / `failed` 不得声称已布通；手工后处理成稿后**不要再跑 `autoroute --mode keep`**（会写回冗余线），改用只读 `wishboard lceda measure` 取最终指标。自动布线或人工后处理留下的任意角斜线与碎段必须整理到 45° 整数倍网格，最终用 `layout-check` L6 与目视复核。
 11. **规范与案例分开**：本 Skill 和 playbook 写通用规则；示范板的坐标、线宽、间距和脚本数据只在 `examples/usb_c_3v3_breakout/README.md` 作复现参考，不要当通用模板照抄。
 
 ## 需求提问（以效果为准）
@@ -42,17 +42,18 @@ description: >-
 
 ## 分阶段参考（进入相应阶段前读取，不要一次性全读）
 
-- 原理图阶段 → `skill/references/schematic-playbook.md`（版面、逐块画法、ERC 修复顺序、PNG 自检）
-- 布局 / 布线 / DRC / 导出阶段 → `skill/references/pcb-playbook.md`（结构先行、DFA/SMT、线宽分级、DRC、导出与渲染图）
+- 原理图阶段 → `skill/references/schematic-playbook.md`（版面、按功能分块/按需多页、逐块画法、ERC 修复顺序、PNG 自检）
+- 布局 / 布线 / DRC / 导出阶段 → `skill/references/pcb-playbook.md`（结构先行、DFA/SMT、线宽分级与上限、45° 走线几何、整板重排的引擎口径、平面完整性、DRC、导出与渲染图）
 - 自动布线调用与衡量 → `skill/references/autoroute-spec.md`（参数语义、轮询/取消、指标、分级、重试与视觉自检）
 - 阶段收尾 / 导出前 / 下单前 → `skill/references/checklists.md`（阶段清单 + 校验证据 `verification.json` 字段对照）
 - 直接写 Source API 或排查 EDA 行为 → `skill/references/lceda-api-notes.md`（版本相关行为备忘；签名仍以 `doc api` 为准）
 - 想看实测案例而不是规范 → `examples/usb_c_3v3_breakout/README.md`、`docs/reference-candis-s31.md`
+- 想知道某条规范是凭什么定的 → `docs/pcb-routing-decisions-foc1503.md`（**决策记录，不是规范**；规范条文只在 references 里）
 
 ## 质量证据（让规范可判定）
 
 - D3（ERC / PCB DRC / 网表比对）不要手填：画完/改完跑 `wishboard lceda evidence`（或 MCP `lceda.evidence`），驱动自动采集并写入 `verification.json`，同时落盘网表文件。
-- 布局/DFA 自动检查：摆好或改完布局后跑 `wishboard lceda layout-check`（离线读 `.epcb2`，写 `artifacts/layout_check.json`），核对 L1 外廓重叠、L2 邻件/返修间隙、L3 板框包住旋转外廓、L4 连接器贴边/USB-C 开口、L5 丝印越界/压焊盘/文字重叠；它不能替代 `pcb.png` 放大目视和真实 DRC。
+- 布局/布线/DFA 自动检查：摆好布局或改完走线后跑 `wishboard lceda layout-check`（离线读 `.epcb2`，写 `artifacts/layout_check.json`），核对 L1 外廓重叠、L2 邻件/返修间隙、L3 板框包住旋转外廓、L4 连接器贴边/USB-C 开口、L5 丝印越界/压焊盘/文字重叠、L6 布线角度（所有线段方向为 45° 整数倍）；它不能替代 `pcb.png` 放大目视和真实 DRC。
 - D1/D2/D4/D5 核对完成后，调用 `qa.record`（或 `wishboard qa record evidence.json`）记录**实际采集到的结果**；字段对照见 `skill/references/checklists.md`。
 - 不虚构证据：没跑过的检查不填；证据只填实际读回的结果。
 - 导出制造文件与渲染图：`wishboard lceda export`（或 MCP `lceda.export`）→ `artifacts/`（`gerber.zip`、`bom.csv`、`pick_and_place.csv`、`pcb_netlist.net`、`pcb_doc.pdf`、`pcb.png`、`schematic.png`、可选 `pcb_3d.step`、`bom_summary.json`），PNG 同步进 `screenshots/`。
