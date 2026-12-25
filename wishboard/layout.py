@@ -6,6 +6,8 @@
 - L3 器件外廓被板框（圆角矩形/多边形）完整包住
 - L4 连接器贴边，USB-C 开口朝最近的板边
 - L5 丝印越板框 / 压焊盘 / 文字互相重叠
+- L6 布线角度：每段走线方向为 45° 的整数倍（0°/45°/90°/135°…）
+- L8 工艺下限：过孔外径/内径、过孔与焊盘尺寸关系、线宽、丝印文字（对齐嘉立创常规多层工艺）
 
 单位：mil；坐标系与 EDA PCB 文档一致（Y 向上）。
 """
@@ -25,6 +27,15 @@ DEFAULT_RULES: dict[str, float] = {
     "usb_open_edge_max_mil": 80.0,
     "usb_open_edge_slack_mil": 30.0,
     "tolerance_mil": 0.5,
+    "angle_tolerance_deg": 0.5,
+    # 布线角度只判「可见段」：<2mil 微段是引擎在焊盘入口的台阶，单独统计不计违规
+    "min_angle_check_length_mil": 2.0,
+    # 工艺下限：嘉立创常规多层板（官方工艺表）→ 0.45mm 外径 / 0.2mm 内径 / 3.5mil 线宽
+    "via_outer_min_mil": 17.7,
+    "via_hole_min_mil": 7.9,
+    "min_trace_width_mil": 3.5,
+    "silk_height_min_mil": 32.0,
+    "silk_stroke_min_mil": 6.0,
 }
 
 # 封装外廓取图形层并集（与示范板 component_boxes 的口径一致）
@@ -361,12 +372,33 @@ def _parse_footprints(sections: list[list[dict]]) -> dict[str, dict]:
 def _parse_board(objects: list[dict], fps: dict[str, dict]) -> dict:
     outline_paths: list[list[Any]] = []
     components_raw: list[dict] = []
+    tracks: list[dict] = []
+    vias: list[dict] = []
     attrs_by_parent: dict[str, list[dict]] = {}
     strings: list[dict] = []
 
     for idx, o in enumerate(objects):
         if o.get("layerId") == 11 and "path" in o and isinstance(o.get("path"), list):
             outline_paths.append(o["path"])
+        if all(k in o for k in ("startX", "startY", "endX", "endY")) and "partId" not in o:
+            if all(_is_num(o.get(k)) for k in ("startX", "startY", "endX", "endY")):
+                tracks.append({
+                    "layer": int(o.get("layerId") or 0),
+                    "net": str(o.get("netName") or ""),
+                    "start": (float(o["startX"]), float(o["startY"])),
+                    "end": (float(o["endX"]), float(o["endY"])),
+                    "width_mil": float(o.get("width") or 0.0),
+                })
+        if all(k in o for k in ("centerX", "centerY", "viaDiameter", "holeDiameter")):
+            if all(_is_num(o.get(k)) for k in ("centerX", "centerY", "viaDiameter", "holeDiameter")):
+                vias.append({
+                    "x": float(o["centerX"]),
+                    "y": float(o["centerY"]),
+                    "diameter_mil": float(o["viaDiameter"]),
+                    "hole_mil": float(o["holeDiameter"]),
+                    "net": str(o.get("netName") or ""),
+                    "via_type": str(o.get("viaType") or "NORMAL"),
+                })
         if "footprintPrimitives" in o and all(_is_num(o.get(k)) for k in ("x", "y")):
             cid = None
             if idx > 0 and objects[idx - 1].get("type") == "COMPONENT":
@@ -467,6 +499,8 @@ def _parse_board(objects: list[dict], fps: dict[str, dict]) -> dict:
         "components": sorted(components, key=lambda c: c["designator"]),
         "strings": strings,
         "board_holes": board_holes,
+        "tracks": tracks,
+        "vias": vias,
     }
 
 
@@ -564,11 +598,12 @@ def _fmt_box(b) -> str:
 
 
 def check_layout(snapshot: dict, rules: dict[str, float] | None = None) -> dict:
-    """对快照跑 L1–L5，返回可落盘 JSON 的检查报告；不修改任何文件。"""
+    """对快照跑 L1–L6，返回可落盘 JSON 的检查报告；不修改任何文件。"""
     rr = dict(DEFAULT_RULES)
     rr.update(rules or {})
     outline: Outline = snapshot["outline"]
     comps: list[dict] = snapshot["components"]
+    tracks: list[dict] = list(snapshot.get("tracks") or [])
     findings: list[dict] = []
 
     def add(code: str, severity: str, message: str, **extra):
@@ -701,6 +736,131 @@ def check_layout(snapshot: dict, rules: dict[str, float] | None = None) -> dict:
                     texts=[a["text"], b["text"]], layer=a["layer"],
                     overlap=[round(ox, 2), round(oy, 2)])
 
+    # L6 布线角度：每段方向必须落在 45° 的整数倍方向（等价于 atan2(dy,dx) mod 45° ≈ 0）
+    angle_tol = float(rr["angle_tolerance_deg"])
+    min_len = float(rr["min_angle_check_length_mil"])
+    off_groups: dict[tuple[int, str], dict] = {}
+    micro: dict[int, dict] = {}
+    for t in tracks:
+        (x1, y1), (x2, y2) = t["start"], t["end"]
+        dx, dy = x2 - x1, y2 - y1
+        length = math.hypot(dx, dy)
+        if length <= 1e-9:
+            continue  # 零长度退化段不在角度检查内
+        if length < min_len:
+            g = micro.setdefault(int(t.get("layer") or 0), {"count": 0, "max_len": 0.0})
+            g["count"] += 1
+            g["max_len"] = max(g["max_len"], length)
+            continue
+        a = math.degrees(math.atan2(dy, dx)) % 45.0
+        dev = min(a, 45.0 - a)
+        if dev <= angle_tol + 1e-9:
+            continue
+        key = (int(t.get("layer") or 0), str(t.get("net") or ""))
+        g = off_groups.setdefault(key, {"count": 0, "max_dev": 0.0, "sample": None})
+        g["count"] += 1
+        if dev > g["max_dev"]:
+            g["max_dev"] = dev
+            g["sample"] = [round(x1, 2), round(y1, 2), round(x2, 2), round(y2, 2)]
+    for (layer, net), g in sorted(off_groups.items(), key=lambda kv: (-kv[1]["count"], kv[0])):
+        add("track_off_45", "fail",
+            f"层 {layer} 网络 {net or '?'} 有 {g['count']} 段走线不在 45° 整数倍方向"
+            f"（最大偏差 {g['max_dev']:.1f}°）",
+            layer=layer, net=net, segments=g["count"],
+            max_deviation_deg=round(g["max_dev"], 2), sample=g["sample"])
+    for layer, g in sorted(micro.items()):
+        add("track_micro_segment", "info",
+            f"层 {layer} 有 {g['count']} 段 <{min_len:g}mil 微段（最长 {g['max_len']:.2f}mil），按口径不计入角度违规",
+            layer=layer, segments=g["count"], max_length_mil=round(g["max_len"], 3))
+
+    # L8 工艺下限：过孔 / 线宽 / 丝印（嘉立创常规多层工艺，官方工艺表）
+    vias: list[dict] = list(snapshot.get("vias") or [])
+    all_pads: list[dict] = list(snapshot.get("board_holes") or [])
+    for c in comps:
+        for p in c["pads"]:
+            bb = p["bbox"]
+            all_pads.append({
+                "num": p["num"],
+                "bbox": bb,
+                "short_mil": min(bb[2] - bb[0], bb[3] - bb[1]),
+                "owner": c["designator"],
+            })
+
+    # 8.1 过孔外径 / 内径：按 (外径, 内径) 组合聚合，避免几百条重复发现
+    via_groups: dict[tuple[float, float], dict] = {}
+    for v in vias:
+        key = (round(float(v.get("diameter_mil") or 0.0), 2), round(float(v.get("hole_mil") or 0.0), 2))
+        g = via_groups.setdefault(key, {"count": 0, "nets": set(), "sample": None})
+        g["count"] += 1
+        g["nets"].add(v.get("net") or "?")
+        if g["sample"] is None:
+            g["sample"] = [round(float(v.get("x") or 0.0), 1), round(float(v.get("y") or 0.0), 1)]
+    for (d, h), g in sorted(via_groups.items(), key=lambda kv: (-kv[1]["count"], kv[0])):
+        if d and d < rr["via_outer_min_mil"] - 1e-6:
+            add("via_outer_too_small", "fail",
+                f"{g['count']} 个过孔外径 {d:g}mil < 工艺下限 {rr['via_outer_min_mil']:.1f}mil（0.45mm），涉及 {len(g['nets'])} 个网络",
+                via_diameter_mil=d, via_hole_mil=h, count=g["count"],
+                nets=sorted(g["nets"])[:6], sample=g["sample"])
+        if h and h < rr["via_hole_min_mil"] - 1e-6:
+            add("via_hole_too_small", "fail",
+                f"{g['count']} 个过孔内径 {h:g}mil < 工艺下限 {rr['via_hole_min_mil']:.1f}mil（0.2mm）",
+                via_diameter_mil=d, via_hole_mil=h, count=g["count"], sample=g["sample"])
+
+    # 8.2 过孔大于所在焊盘（非 HDI 禁止 via-in-pad：铜会外溢到焊盘两侧间隙）
+    in_pad: list[dict] = []
+    for v in vias:
+        vx, vy = float(v.get("x") or 0.0), float(v.get("y") or 0.0)
+        d = float(v.get("diameter_mil") or 0.0)
+        if d <= 0:
+            continue
+        for p in all_pads:
+            x0, y0, x1, y1 = p["bbox"]
+            if x0 - 1e-6 <= vx <= x1 + 1e-6 and y0 - 1e-6 <= vy <= y1 + 1e-6:
+                short = p.get("short_mil")
+                if short is None:
+                    short = min(x1 - x0, y1 - y0)
+                if d > short + 1e-6:
+                    in_pad.append({"owner": p.get("owner", "HOLE"), "num": p["num"],
+                                   "via_diameter_mil": round(d, 2), "pad_short_mil": round(short, 2)})
+                break
+    for item in in_pad[:20]:
+        add("via_in_pad", "fail",
+            f"{item['owner']}.{item['num']} 焊盘短边 {item['pad_short_mil']:g}mil < 过孔外径 {item['via_diameter_mil']:g}mil（via-in-pad，铜会外溢）",
+            **item)
+    if len(in_pad) > 20:
+        add("via_in_pad", "fail",
+            f"另有 {len(in_pad) - 20} 个过孔大于所在焊盘（已省略明细）",
+            count=len(in_pad) - 20)
+
+    # 8.3 走线宽度下限（只查有网络的铜线，丝印线不带网络）
+    thin: dict[float, dict] = {}
+    for t in tracks:
+        w = float(t.get("width_mil") or 0.0)
+        if not t.get("net") or w <= 0:
+            continue
+        if w < rr["min_trace_width_mil"] - 1e-6:
+            g = thin.setdefault(round(w, 2), {"count": 0, "layers": set(), "nets": set()})
+            g["count"] += 1
+            g["layers"].add(int(t.get("layer") or 0))
+            g["nets"].add(t["net"])
+    for w, g in sorted(thin.items(), key=lambda kv: (-kv[1]["count"], kv[0])):
+        add("track_too_thin", "fail",
+            f"{g['count']} 段走线宽 {w:g}mil < 工艺下限 {rr['min_trace_width_mil']:g}mil（层 {sorted(g['layers'])}）",
+            width_mil=w, segments=g["count"], layers=sorted(g["layers"]), nets=sorted(g["nets"])[:6])
+
+    # 8.4 丝印文字：字高 / 线宽（低于下限会被印糊，按 warn 提示）
+    tiny_text = [s for s in silk if float(s.get("font_size") or 0) < rr["silk_height_min_mil"] - 1e-6]
+    if tiny_text:
+        add("silk_text_too_small", "warn",
+            f"{len(tiny_text)} 处丝印字高 < {rr['silk_height_min_mil']:.0f}mil（最小 {min(float(s.get('font_size') or 0) for s in tiny_text):g}mil），印刷可能糊字",
+            count=len(tiny_text), texts=[s["text"] for s in tiny_text[:6]])
+    thin_stroke = [s for s in silk
+                   if 0 < float(s.get("stroke_width") or 0) < rr["silk_stroke_min_mil"] - 1e-6]
+    if thin_stroke:
+        add("silk_stroke_too_thin", "warn",
+            f"{len(thin_stroke)} 处丝印笔画 < {rr['silk_stroke_min_mil']:.0f}mil，印刷可能断线",
+            count=len(thin_stroke), texts=[s["text"] for s in thin_stroke[:6]])
+
     # 分组汇总
     check_defs = [
         ("L1", "外廓重叠", lambda f: f["code"] == "overlap"),
@@ -708,6 +868,10 @@ def check_layout(snapshot: dict, rules: dict[str, float] | None = None) -> dict:
         ("L3", "板框包住旋转外廓", lambda f: f["code"] == "outside_board"),
         ("L4", "连接器贴边/开口", lambda f: f["code"] in ("connector_not_on_edge", "usb_opening_away", "usb_orientation_unknown")),
         ("L5", "丝印避让", lambda f: f["code"] in ("silk_outside", "silk_over_pad", "silk_text_overlap")),
+        ("L6", "布线角度（45° 整数倍）", lambda f: f["code"] == "track_off_45"),
+        ("L8", "工艺下限（过孔/线宽/丝印）", lambda f: f["code"] in (
+            "via_outer_too_small", "via_hole_too_small", "via_in_pad",
+            "track_too_thin", "silk_text_too_small", "silk_stroke_too_thin")),
     ]
     checks = []
     for cid, name, pred in check_defs:
@@ -727,6 +891,8 @@ def check_layout(snapshot: dict, rules: dict[str, float] | None = None) -> dict:
         "summary": {
             "components": len(comps),
             "strings": len(silk),
+            "tracks": len(tracks),
+            "vias": len(vias),
             "checks": len(checks),
             "fails": fail_n,
             "warns": warn_n,

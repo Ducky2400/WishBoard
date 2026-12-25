@@ -36,14 +36,20 @@ def _comp(des, bbox, **kw):
     return base
 
 
-def _snap(comps, strings=None, outline=None):
+def _snap(comps, strings=None, outline=None, tracks=None, vias=None):
     return {
         "path": "synthetic.epcb2",
         "outline": outline or _outline(),
         "components": comps,
         "strings": strings or [],
         "board_holes": [],
+        "tracks": tracks or [],
+        "vias": vias or [],
     }
+
+
+def _track(x1, y1, x2, y2, layer=1, net="N1"):
+    return {"layer": layer, "net": net, "start": (x1, y1), "end": (x2, y2), "width_mil": 8.0}
 
 
 def _codes(report):
@@ -56,12 +62,12 @@ def test_good_layout_passes_all_checks():
         _comp("C1", (240, 100, 320, 160)),
     ], strings=[{
         "text": "R1", "x": 150, "y": 220, "layer": 3,
-        "font_size": 20, "stroke_width": 2, "origin": "CENTER_MIDDLE", "angle": 0,
+        "font_size": 40, "stroke_width": 8, "origin": "CENTER_MIDDLE", "angle": 0,
     }])
     r = check_layout(snap)
     assert r["ok"] is True
     assert r["summary"]["status"] == "pass"
-    assert [c["status"] for c in r["checks"]] == ["pass"] * 5
+    assert [c["status"] for c in r["checks"]] == ["pass"] * 7
 
 
 def test_overlap_and_clearance_levels():
@@ -143,6 +149,74 @@ def test_silk_outside_pad_and_text_overlap():
     assert "silk_text_overlap" in codes
 
 
+def test_track_angles_must_be_multiples_of_45_degrees():
+    good = _snap([], tracks=[
+        _track(0, 0, 100, 0),        # 0°
+        _track(100, 0, 200, 100),    # 45°
+        _track(200, 100, 200, 200),  # 90°
+        _track(200, 200, 100, 300),  # 135°
+    ])
+    r = check_layout(good)
+    assert r["ok"] is True, r["findings"]
+    l6 = [c for c in r["checks"] if c["id"] == "L6"][0]
+    assert l6["status"] == "pass"
+    assert r["summary"]["tracks"] == 4
+
+    bad = _snap([], tracks=[
+        _track(0, 0, 100, 0, net="OK"),
+        _track(0, 0, 100, 10, net="N1"),   # 5.7° off
+        _track(0, 0, 100, 46, net="N1"),   # 1° off from 45°
+        _track(0, 0, -70, 70, layer=16, net="N2"),  # 135° exactly, should pass
+    ])
+    r2 = check_layout(bad)
+    assert r2["ok"] is False
+    assert [c for c in r2["checks"] if c["id"] == "L6"][0]["status"] == "fail"
+    hits = [f for f in r2["findings"] if f["code"] == "track_off_45"]
+    assert len(hits) == 1  # 同一 (layer, net) 聚合为一条
+    assert hits[0]["net"] == "N1" and hits[0]["segments"] == 2
+    assert hits[0]["max_deviation_deg"] > 5.0
+
+
+def test_process_limits_vias_and_trace_width():
+    # 官方工艺下限：过孔外径 ≥17.7mil（0.45mm）、内径 ≥7.9mil（0.2mm）、线宽 ≥3.5mil
+    bad = _snap([], vias=[
+        {"x": 100, "y": 100, "diameter_mil": 16.0, "hole_mil": 12.0, "net": "3V3"},
+        {"x": 200, "y": 100, "diameter_mil": 16.0, "hole_mil": 12.0, "net": "GND"},
+        {"x": 300, "y": 100, "diameter_mil": 16.0, "hole_mil": 6.0, "net": "GND"},
+    ], tracks=[_track(0, 700, 100, 700, net="N1")])
+    bad["tracks"][0]["width_mil"] = 3.0
+    r = check_layout(bad)
+    codes = _codes(r)
+    assert "via_outer_too_small" in codes
+    assert "via_hole_too_small" in codes
+    assert "track_too_thin" in codes
+    thin = [f for f in r["findings"] if f["code"] == "via_outer_too_small"]
+    assert sum(f["count"] for f in thin) == 3
+    assert thin[0]["via_diameter_mil"] == 16.0 and thin[0]["via_hole_mil"] == 12.0
+    assert [c for c in r["checks"] if c["id"] == "L8"][0]["status"] == "fail"
+
+    good = _snap([], vias=[
+        {"x": 100, "y": 100, "diameter_mil": 18.0, "hole_mil": 12.0, "net": "3V3"},
+        {"x": 200, "y": 100, "diameter_mil": 24.0, "hole_mil": 12.0, "net": "GND"},
+    ], tracks=[_track(0, 700, 100, 700, net="N1")])
+    good["tracks"][0]["width_mil"] = 10.0
+    r2 = check_layout(good)
+    assert r2["ok"] is True, r2["findings"]
+    assert [c for c in r2["checks"] if c["id"] == "L8"][0]["status"] == "pass"
+
+
+def test_via_larger_than_pad_is_via_in_pad():
+    pad = {"num": "1", "layer": 1, "bbox": (395, 395, 406, 406), "hole": 0, "center": (400.5, 400.5)}
+    comp = _comp("U1", (380, 380, 420, 420), footprint="QFN", pads=[pad])
+    snap = _snap([comp], vias=[
+        {"x": 400.5, "y": 400.5, "diameter_mil": 18.0, "hole_mil": 12.0, "net": "GND"},
+    ])
+    r = check_layout(snap)
+    hit = [f for f in r["findings"] if f["code"] == "via_in_pad"]
+    assert hit and hit[0]["owner"] == "U1" and hit[0]["pad_short_mil"] == 11.0
+    assert r["ok"] is False
+
+
 def test_text_bbox_center_and_bottom_origin():
     bb = text_bbox({"text": "R1", "x": 100, "y": 50, "font_size": 20, "stroke_width": 2,
                     "origin": "CENTER_MIDDLE", "angle": 0})
@@ -170,6 +244,8 @@ def _write_epcb2(path: Path, connector_y: float = 930.0, with_string: bool = Fal
         {"parentId": "c1", "layerId": 3, "key": "Footprint", "value": "fp_usb", "angle": 0},
         {"parentId": "c1", "layerId": 3, "key": "Designator", "value": "J1",
          "x": 520, "y": 850, "valueVisible": False, "fontSize": 20, "origin": "LEFT_BOTTOM", "angle": 0},
+        {"layerId": 1, "netName": "N1", "startX": 100, "startY": 200,
+         "endX": 150, "endY": 250, "width": 8},
     ]
     if with_string:
         pcb_objs.append({"layerId": 3, "x": 500, "y": 500, "text": "USB-C", "fontSize": 20,
@@ -193,6 +269,10 @@ def test_parse_epcb2_snapshot_and_check(tmp_path):
     assert c["is_usb"] and c["is_connector"]
     assert c["bbox"] == (450.0, 880.0, 550.0, 980.0)
     assert c["pads"][0]["center"] == (500.0, 850.0)
+    assert snap["tracks"] == [{
+        "layer": 1, "net": "N1", "start": (100.0, 200.0),
+        "end": (150.0, 250.0), "width_mil": 8.0,
+    }]
     r = check_pcb_file(p)
     assert r["ok"] is True, r["findings"]
     assert r["summary"]["components"] == 1
