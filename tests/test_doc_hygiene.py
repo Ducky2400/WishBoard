@@ -63,7 +63,6 @@ def test_skill_has_45_degree_routing_and_no_arbitrary_schematic_limits():
     assert "45° 的整数倍" in pcb and "L6" in pcb
     sch = (ROOT / "skill" / "references" / "schematic-playbook.md").read_text(encoding="utf-8")
     checklist = (ROOT / "skill" / "references" / "checklists.md").read_text(encoding="utf-8")
-    ref = (ROOT / "docs" / "reference-candis-s31.md").read_text(encoding="utf-8")
     for text in (sch, checklist):
         assert "2–4 块" not in text
         assert "> 50 个" not in text and "> 3 块" not in text
@@ -79,5 +78,3 @@ def test_skill_has_45_degree_routing_and_no_arbitrary_schematic_limits():
     assert "每页用 A4 图框" not in sch  # 图幅可按内容合理选择，不把 A4 写死
     assert "A4 图框与标题栏完整" not in checklist
     assert "A4 图纸与标题栏" not in sch
-    assert "2–4 块" not in ref and "超过约 50 个" not in ref
-    assert "页面密度阈值" not in ref

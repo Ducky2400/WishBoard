@@ -50,8 +50,7 @@ description: >-
 - 直接写 Source API 或排查 EDA 行为 → `skill/references/lceda-api-notes.md`（**先读其 §0 官方口径**；签名仍以 `doc api` 为准）
 - 官方文档（冲突时以官方为准）→ `https://prodocs.easyeda.com/docs/cli-for-ai.md`（面向 AI 的 CLI 手册）、`https://prodocs.easyeda.com/en/api/guide/cli.html`（CLI 全量说明）、`doc api` / `doc format` 现查
 - 官方 skill 仓库 → `https://github.com/easyeda/easyeda-cli-skill`（Apache-2.0；探测器、版本门槛、`doc` 渐进查询纪律、troubleshooting 表都以它为准，本项目用 `wishboard lceda detect` 复刻其探测器）
-- 想看实测案例而不是规范 → `examples/usb_c_3v3_breakout/README.md`、`docs/reference-candis-s31.md`
-- 想知道某条规范是凭什么定的 → `docs/pcb-routing-decisions-foc1503.md`（**决策记录，不是规范**；规范条文只在 references 里）
+- 想看实测案例与限界 → `examples/usb_c_3v3_breakout/README.md`（规范条文只在 references 里，案例不是规范）
 
 ## 质量证据（让规范可判定）
 

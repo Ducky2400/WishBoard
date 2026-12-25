@@ -135,7 +135,6 @@ MCP 侧车：`lceda.init` / `lceda.tree` / `lceda.evidence` / `lceda.export` / `
 | `references/autoroute-spec.md` | 自动布线参数/轮询取消、衡量口径、分级与回退、视觉自检清单 | `autoroute.*` / `route_measure.*` 实测摘要 + `artifacts/autoroute.json` / `route_measure.json`；不替代 D3 |
 | `references/checklists.md` | 阶段验收与证据记录 | D1–D5 全量 + 自动取证入口 |
 | `references/lceda-api-notes.md` | 4.1.128 EDA API 行为备忘与坑（按需读，签名现查 `doc api`） | 无自动检查；用于直接写 Source API / 排查异常 |
-| `docs/reference-candis-s31.md` | 立创·Candis-ESP32S31 官方开发板参考校准（多页/6 层实测指标与局限） | 经验参考；不直接作为自动规则或硬阈值 |
 | `examples/usb_c_3v3_breakout/` | 第二块端到端验证板示范（外部 IR、USB-C/LDO/LED/按键/排针、自动布线限界与后处理脚本） | 可复现 `board_ir.json` + `postroute_polish.py`；实测数据见目录 README |
 | `kb/rules.json` | 规则编号、check_type、阈值说明 | `qa.py` 按编号实现 |
 

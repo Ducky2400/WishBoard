@@ -17,7 +17,7 @@ WishBoard 是挂在主流 Agent 平台上的扩展套件，不是又一个画图
 | 模块 | 状态 |
 |---|---|
 | `wishboard` 包：`lceda` 驱动（doctor / mode / open / invoke / session / doc / format validate） | ✅ 已实现（按官方 CLI 文档封装，子进程管道读取 JSON 信封） |
-| 结构化写入与最小电路闭环（`wishboard/circuit.py` + `driver.build_minimal`）：IR → 原理图 Source 写入（复杂页/功能分区可选块框与标题、显式 NC 支持；4 器件 `minimal_blinky` 不分块、13 器件示范板按功能分 3 块）→ ERC/网表对账 → PCB 导入/板框/布局 → 自动布线 | ✅ 已实现（4.1.128 实测 `minimal_blinky` 4 器件/3 网络 + 外部 IR 示范板 `usb_c_3v3_breakout` 13 器件/7 网络：ERC 0/0、网表 0 不符、自动布线 pass；参考工程校准见 `docs/reference-candis-s31.md`） |
+| 结构化写入与最小电路闭环（`wishboard/circuit.py` + `driver.build_minimal`）：IR → 原理图 Source 写入（复杂页/功能分区可选块框与标题、显式 NC 支持；4 器件 `minimal_blinky` 不分块、13 器件示范板按功能分 3 块）→ ERC/网表对账 → PCB 导入/板框/布局 → 自动布线 | ✅ 已实现（4.1.128 实测 `minimal_blinky` 4 器件/3 网络 + 外部 IR 示范板 `usb_c_3v3_breakout` 13 器件/7 网络：ERC 0/0、网表 0 不符、自动布线 pass） |
 | 托管编排驱动（`wishboard/driver.py`）：工作区骨架 `.eprj3` 建工程、文档树与就绪等待、画布激活、ERC/DRC/网表自动取证、制造文件与渲染图导出、自动布线量化分级 | ✅ 已实现（4.1.128 实测校准；CLI `wishboard lceda init/build/tree/evidence/export/autoroute/measure/layout-check/close`） |
 | 离线布局/DFA 检查（`wishboard/layout.py`）：解析 `.epcb2`，查外廓重叠、邻件/返修间隙、旋转外廓越板框、连接器贴边/USB-C 开口、丝印越界/压焊盘/文字重叠、布线角度为 45° 整数倍 | ✅ 已实现（`wishboard lceda layout-check [--run ID | --pcb PATH]`，写 `artifacts/layout_check.json`，fail 退出码 1） |
 | 托管运行状态与事件时间线（`runs/<id>/events.jsonl`） | ✅ 已实现 |
@@ -110,7 +110,7 @@ wishboard qa export
 
 > 官方 `lceda-pro --mcp stdio` 只暴露 3 个元工具：`lceda-pro.help` / `lceda-pro.discover` / `lceda-pro.call`；宿主先 `discover` 查当前 class/method 与参数 schema，再 `call`。
 
-`skill/SKILL.md` 是给宿主 Agent 的施工纪律（也强调：AI 全权操作工程、里程碑留档、运行时查 API、写后等屏障、看效果再收工）；`skill/references/` 按阶段渐进加载四册：`schematic-playbook.md`（原理图规范、ERC 与 PNG 自检）、`pcb-playbook.md`（布局/DFA/DRC/导出规范）、`autoroute-spec.md`（自动布线调用方式、衡量口径、分级与回退）、`checklists.md`（阶段清单 + `verification.json` 证据字段对照）；另有按需读取的 `lceda-api-notes.md`（版本相关 API 行为备忘与坑，签名仍现查 `doc api`）。规范只写跨板通用规则，示范板坐标/实测数据留在 `docs/reference-candis-s31.md` 与 `examples/usb_c_3v3_breakout/README.md`。规范尽量配一个可判定检查：离线几何/文档规则进 `wishboard/layout.py` + `layout-check`（L1–L10：外廓/间隙/板框/连接器/丝印/方向/转角/工艺下限/穿器件/T 型分叉），需结合 `verification.json` 证据的硬规则进 `kb/rules.json` + `wishboard/qa.py`（D1–D5），纯经验技巧留在手册里。
+`skill/SKILL.md` 是给宿主 Agent 的施工纪律（也强调：AI 全权操作工程、里程碑留档、运行时查 API、写后等屏障、看效果再收工）；`skill/references/` 按阶段渐进加载四册：`schematic-playbook.md`（原理图规范、ERC 与 PNG 自检）、`pcb-playbook.md`（布局/DFA/DRC/导出规范）、`autoroute-spec.md`（自动布线调用方式、衡量口径、分级与回退）、`checklists.md`（阶段清单 + `verification.json` 证据字段对照）；另有按需读取的 `lceda-api-notes.md`（版本相关 API 行为备忘与坑，签名仍现查 `doc api`）。规范只写跨板通用规则，示范板坐标/实测数据留在 `examples/usb_c_3v3_breakout/README.md`。规范尽量配一个可判定检查：离线几何/文档规则进 `wishboard/layout.py` + `layout-check`（L1–L10：外廓/间隙/板框/连接器/丝印/方向/转角/工艺下限/穿器件/T 型分叉），需结合 `verification.json` 证据的硬规则进 `kb/rules.json` + `wishboard/qa.py`（D1–D5），纯经验技巧留在手册里。
 
 ### BoardSpec 与决策卡
 
@@ -195,9 +195,6 @@ wishboard case validate --dir cases --replay
 │   └── references/          按阶段读取：schematic-playbook.md / pcb-playbook.md / autoroute-spec.md / checklists.md；按需读 lceda-api-notes.md
 ├── examples/usb_c_3v3_breakout/  第二块端到端验证板示范（外部 IR + live 后处理脚本 + 实测记录）
 ├── docs/architecture.md     架构：托管循环、旁观协议、检查点策略、知识库
-├── docs/open-source-review-easyeda-agent.md  同类开源方案对标（架构差异、可学点、已吸收/未吸收）
-├── docs/open-source-review-lceda-layout-skill.md  同类开源方案对标（判据 ID、熔断纪律、未吸收项）
-├── docs/pcb-routing-decisions-foc1503.md     FOC1503 布线决策记录（v7/v8 实验与复检）
 ├── kb/                      参考工法库（registry.json / rules.json / verification.example.json，拓展方向）
 ├── spec/                    BoardSpec JSON Schema 与 A 类字段表
 ├── cases/                   可运行测试案例（case.json × 5）
