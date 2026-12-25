@@ -26,7 +26,7 @@ from .driver import (
 )
 from .kb import list_blocks, load_rules
 from .layout import LayoutCheckError, check_pcb_file, resolve_pcb
-from .lceda import LcedaClient, LcedaError
+from .lceda import LcedaClient, LcedaError, detect_lceda
 from .qa import QAError, QAService
 from .runstore import RunNotFoundError, RunStore
 from .spec import (
@@ -364,6 +364,9 @@ def cmd_dashboard(args) -> int:
 def cmd_lceda(args) -> int:
     client = LcedaClient()
     try:
+        if args.lceda_cmd == "detect":
+            _print(detect_lceda(probe=not getattr(args, "no_probe", False)))
+            return 0
         if args.lceda_cmd == "doctor":
             _print(client.doctor().raw)
             return 0
@@ -443,7 +446,7 @@ def cmd_lceda(args) -> int:
             else:
                 sm = report["summary"]
                 print(f"布局/DFA 检查: {sm['status'].upper()}  "
-                      f"(器件 {sm['components']}，丝印 {sm['strings']}，"
+                      f"(器件 {sm['components']}，丝印 {sm['strings']}，走线 {sm.get('tracks', 0)}，"
                       f"fail {sm['fails']} / warn {sm['warns']})")
                 for c in report["checks"]:
                     print(f"  {c['id']} {c['name']}: {c['status'].upper()}")
@@ -592,6 +595,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_l = sub.add_parser("lceda", help="lceda-pro 官方 CLI 与管理式编排驱动")
     l_sub = p_l.add_subparsers(dest="lceda_cmd", required=True)
     l_sub.add_parser("doctor").set_defaults(func=cmd_lceda)
+    s = l_sub.add_parser("detect", help="只读探测客户端：发行版/安装目录/可执行文件/版本/是否在 PATH")
+    s.add_argument("--no-probe", action="store_true", help="不跑 --help，只用路径与 version 文件判断")
+    s.set_defaults(func=cmd_lceda)
     l_sub.add_parser("mode").set_defaults(func=cmd_lceda)
     l_sub.add_parser("version").set_defaults(func=cmd_lceda)
     s = l_sub.add_parser("init", help="在工作区生成/复用 .eprj3 骨架并打开 headless 会话")
@@ -633,7 +639,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = l_sub.add_parser("close", help="关闭本次运行打开的 lceda-pro 会话")
     s.add_argument("--run", default=None)
     s.set_defaults(func=cmd_lceda)
-    s = l_sub.add_parser("layout-check", help="离线检查布局/DFA：重叠、间隙、板框、连接器贴边、丝印避让")
+    s = l_sub.add_parser("layout-check", help="离线检查布局/DFA：重叠、间隙、板框、连接器贴边、丝印避让、走线角度")
     s.add_argument("--pcb", default=None, help="直接指定 .epcb2 文件（省略时从 --run 的工作区查找）")
     s.add_argument("--board", default=None, help="PCB 名称过滤（工作区有多个 PCB 时）")
     s.add_argument("--out", default=None, help="报告 JSON 输出路径（默认写 run 的 artifacts/layout_check.json）")

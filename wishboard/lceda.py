@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -88,6 +89,162 @@ _WIN_DEFAULT_PATHS = [
     r"C:\Program Files\easyeda-pro\easyeda-pro.exe",
     r"C:\Program Files (x86)\lceda-pro\lceda-pro.exe",
 ]
+
+_VERSION_RE = re.compile(r"(\d+\.\d+\.\d+)(?:\.([0-9a-zA-Z]{6,}))?")
+_EDITIONS = {
+    "lceda-pro": ("mainland", "JLCEDA Pro"),
+    "easyeda-pro": ("international", "EasyEDA Pro"),
+}
+
+
+def parse_help_version(text: str) -> tuple[str | None, str | None]:
+    """从 `--help` 首行解析 (版本号, 构建号)，例如 `JLCEDA Pro 4.1.140.8cc86230`。"""
+    for line in (text or "").splitlines()[:5]:
+        m = _VERSION_RE.search(line)
+        if m:
+            return m.group(1), m.group(2)
+    return None, None
+
+
+def _registry_install_dirs() -> list[str]:
+    """Windows：从卸载表读取 InstallLocation（读不到就返回空列表，不抛异常）。"""
+    if sys.platform != "win32":
+        return []
+    try:
+        import winreg  # type: ignore
+    except Exception:  # noqa: BLE001
+        return []
+    found: list[str] = []
+    roots = [(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+             (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+             (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")]
+    for hive, path in roots:
+        try:
+            with winreg.OpenKey(hive, path) as root:
+                for i in range(winreg.QueryInfoKey(root)[0]):
+                    try:
+                        name = winreg.EnumKey(root, i)
+                        with winreg.OpenKey(root, name) as sub:
+                            display = str(winreg.QueryValueEx(sub, "DisplayName")[0])
+                            if not any(tok in display for tok in ("嘉立创EDA", "LCEDA", "EasyEDA")):
+                                continue
+                            try:
+                                loc = str(winreg.QueryValueEx(sub, "InstallLocation")[0]).strip()
+                            except OSError:
+                                loc = ""
+                            if loc:
+                                found.append(loc)
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return found
+
+
+def detect_lceda(*, probe: bool = True, timeout: float = 20.0,
+                 search_paths: Sequence[str] | None = None) -> dict:
+    """只读探测：返回安装位置、发行版、版本、是否在 PATH。不安装、不启动、不关闭编辑器。
+
+    字段对齐官方 easyeda-cli-skill 的 detector：ok / distribution / edition / product /
+    installDir / executable / command / onPath / version / buildId / cliCapable /
+    ambiguous / selectedReason / installations / warnings。
+    """
+    warnings: list[str] = []
+    cands: list[tuple[Path, str]] = []
+
+    exe_env = os.environ.get("LCEDA_PRO_BIN")
+    if exe_env and Path(exe_env).suffix.lower() != ".py":
+        cands.append((Path(exe_env), "env:LCEDA_PRO_BIN"))
+    for name in ("lceda-pro", "easyeda-pro", "lceda-pro.exe", "easyeda-pro.exe"):
+        hit = shutil.which(name)
+        if hit:
+            cands.append((Path(hit), f"PATH:{name}"))
+    for p in list(search_paths or []) + _WIN_DEFAULT_PATHS:
+        if Path(p).is_file():
+            cands.append((Path(p), "default-path"))
+    for d in _registry_install_dirs():
+        for name in ("lceda-pro.exe", "easyeda-pro.exe"):
+            p = Path(d) / name
+            if p.is_file():
+                cands.append((p, "registry"))
+
+    seen: set[str] = set()
+    installations: list[dict] = []
+    for path, source in cands:
+        key = str(path).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        command = path.stem.lower()
+        edition, product = _EDITIONS.get(command, ("unknown", "unknown"))
+        version = build = None
+        version_file = path.parent / "version"
+        if version_file.is_file():
+            try:
+                build = version_file.read_text(encoding="utf-8", errors="replace").strip()[:40] or None
+            except OSError:
+                build = None
+        cli_capable = None
+        if probe:
+            try:
+                proc = subprocess.run([str(path), "--help"], capture_output=True, text=True,
+                                      encoding="utf-8", errors="replace", timeout=timeout,
+                                      stdin=subprocess.DEVNULL)
+                version, build_from_help = parse_help_version(proc.stdout or "")
+                build = build or build_from_help
+                cli_capable = bool(version)
+            except (OSError, subprocess.SubprocessError):
+                cli_capable = False
+        on_path = bool(shutil.which(command))
+        installations.append({
+            "distribution": command,
+            "edition": edition,
+            "product": product,
+            "installDir": str(path.parent).replace("\\", "/"),
+            "executable": str(path).replace("\\", "/"),
+            "command": command,
+            "onPath": on_path,
+            "version": version,
+            "buildId": build,
+            "cliCapable": cli_capable,
+            "source": source,
+        })
+
+    if not installations:
+        return {"ok": False, "warnings": ["未找到桌面客户端（CLI 需 v4.1.70+）。不要自行下载安装，交给用户。"],
+                "installations": []}
+
+    prefer = sorted(installations, key=lambda i: (i["distribution"] != "lceda-pro", i["version"] or "0"))
+    selected = prefer[0]
+    ambiguous = len({i["distribution"] for i in installations}) > 1
+    if ambiguous:
+        warnings.append("同时装了两个发行版（lceda-pro / easyeda-pro），确认要驱动哪一个，不要混用会话")
+    if not selected["onPath"]:
+        warnings.append("可执行文件不在 PATH：用绝对路径调用")
+    ver = selected.get("version")
+    if ver:
+        major = tuple(int(x) for x in ver.split("."))
+        if major < (4, 1, 70):
+            warnings.append(f"版本 {ver} 低于 CLI 门槛 4.1.70，需用户升级")
+        elif major < (4, 1, 118):
+            warnings.append(f"版本 {ver} 低于 4.1.118：没有 waitForAllDocsConsistent，需回退画布 API 并显式核对产物")
+    return {
+        "ok": True,
+        "distribution": selected["distribution"],
+        "edition": selected["edition"],
+        "product": selected["product"],
+        "installDir": selected["installDir"],
+        "executable": selected["executable"],
+        "command": selected["command"],
+        "onPath": selected["onPath"],
+        "version": selected["version"],
+        "buildId": selected["buildId"],
+        "cliCapable": selected["cliCapable"],
+        "ambiguous": ambiguous,
+        "selectedReason": f"{selected['source']}；按国内版优先、版本高者优先",
+        "installations": installations,
+        "warnings": warnings,
+    }
 
 
 class LcedaClient:
@@ -217,18 +374,34 @@ class LcedaClient:
         """在指定会话内执行 JS。注意：ok=true 只代表 JS 执行完毕，业务结果需检查 value。"""
         if not code and not code_file:
             raise ValueError("invoke 需要 code 或 code_file")
-        cmd: list[str] = ["invoke", "--session", str(session)]
-        if code_file is not None:
-            cmd += ["--code-file", str(Path(code_file).as_posix())]
-        elif code is not None:
-            cmd += ["--code", code]
-        if args is not None:
-            if not isinstance(args, dict):
-                raise TypeError("args 必须是 JSON 对象（dict）")
-            cmd += ["--args", json.dumps(args, ensure_ascii=False)]
-        eff_timeout_ms = timeout_ms or int(self.default_timeout * 1000)
-        cmd += ["--timeout", str(eff_timeout_ms)]
-        return self.run(cmd, timeout=max(eff_timeout_ms / 1000.0 + 15.0, self.default_timeout))
+        tmp_path: Path | None = None
+        if code_file is None and code is not None and len(code.encode("utf-8")) > 24000:
+            # Windows CreateProcess 命令行上限约 32K 字符；大段代码改走临时文件。
+            import tempfile
+            fd, name = tempfile.mkstemp(prefix="wishboard-invoke-", suffix=".js")
+            os.close(fd)
+            tmp_path = Path(name)
+            tmp_path.write_text(code, encoding="utf-8")
+            code_file = tmp_path
+        try:
+            cmd: list[str] = ["invoke", "--session", str(session)]
+            if code_file is not None:
+                cmd += ["--code-file", str(Path(code_file).as_posix())]
+            elif code is not None:
+                cmd += ["--code", code]
+            if args is not None:
+                if not isinstance(args, dict):
+                    raise TypeError("args 必须是 JSON 对象（dict）")
+                cmd += ["--args", json.dumps(args, ensure_ascii=False)]
+            eff_timeout_ms = timeout_ms or int(self.default_timeout * 1000)
+            cmd += ["--timeout", str(eff_timeout_ms)]
+            return self.run(cmd, timeout=max(eff_timeout_ms / 1000.0 + 15.0, self.default_timeout))
+        finally:
+            if tmp_path is not None:
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
 
     def doc_api(self, class_name: str | None = None, method_name: str | None = None) -> Envelope:
         args = ["doc", "api"]

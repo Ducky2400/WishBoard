@@ -19,6 +19,7 @@ description: >-
 
 ## 施工原则
 
+0. **开场先探测，再动手**：每个会话先跑 `wishboard lceda detect`（只读）。它报发行版（`lceda-pro` / `easyeda-pro`）、安装目录、绝对可执行文件、版本、构建号、是否在 PATH；`ok:false` 就停下来请用户装 v4.1.70+，不要自行下载安装。两个发行版同时存在时先问清楚驱动哪个，不要混用。
 1. **工程权限全开**：直接画原理图、摆器件、布线、修 DRC、导出；只用检查点、旁路看门狗和 QA 兜底，不给自己加审批闸门。
 2. **每个里程碑留档**：规格确认、原理图、ERC、布局、布线、DRC、导出完成后，调用侧车 `drive.checkpoint` 打快照，并用 `drive.narrate` 推送当前进度与截图。
 3. **写入纪律**：
@@ -48,6 +49,7 @@ description: >-
 - 阶段收尾 / 导出前 / 下单前 → `skill/references/checklists.md`（阶段清单 + 校验证据 `verification.json` 字段对照）
 - 直接写 Source API 或排查 EDA 行为 → `skill/references/lceda-api-notes.md`（**先读其 §0 官方口径**；签名仍以 `doc api` 为准）
 - 官方文档（冲突时以官方为准）→ `https://prodocs.easyeda.com/docs/cli-for-ai.md`（面向 AI 的 CLI 手册）、`https://prodocs.easyeda.com/en/api/guide/cli.html`（CLI 全量说明）、`doc api` / `doc format` 现查
+- 官方 skill 仓库 → `https://github.com/easyeda/easyeda-cli-skill`（Apache-2.0；探测器、版本门槛、`doc` 渐进查询纪律、troubleshooting 表都以它为准，本项目用 `wishboard lceda detect` 复刻其探测器）
 - 想看实测案例而不是规范 → `examples/usb_c_3v3_breakout/README.md`、`docs/reference-candis-s31.md`
 - 想知道某条规范是凭什么定的 → `docs/pcb-routing-decisions-foc1503.md`（**决策记录，不是规范**；规范条文只在 references 里）
 
