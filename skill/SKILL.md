@@ -46,7 +46,8 @@ description: >-
 - 布局 / 布线 / DRC / 导出阶段 → `skill/references/pcb-playbook.md`（结构先行、DFA/SMT、线宽分级与上限、45° 走线几何、整板重排的引擎口径、平面完整性、DRC、导出与渲染图）
 - 自动布线调用与衡量 → `skill/references/autoroute-spec.md`（参数语义、轮询/取消、指标、分级、重试与视觉自检）
 - 阶段收尾 / 导出前 / 下单前 → `skill/references/checklists.md`（阶段清单 + 校验证据 `verification.json` 字段对照）
-- 直接写 Source API 或排查 EDA 行为 → `skill/references/lceda-api-notes.md`（版本相关行为备忘；签名仍以 `doc api` 为准）
+- 直接写 Source API 或排查 EDA 行为 → `skill/references/lceda-api-notes.md`（**先读其 §0 官方口径**；签名仍以 `doc api` 为准）
+- 官方文档（冲突时以官方为准）→ `https://prodocs.easyeda.com/docs/cli-for-ai.md`（面向 AI 的 CLI 手册）、`https://prodocs.easyeda.com/en/api/guide/cli.html`（CLI 全量说明）、`doc api` / `doc format` 现查
 - 想看实测案例而不是规范 → `examples/usb_c_3v3_breakout/README.md`、`docs/reference-candis-s31.md`
 - 想知道某条规范是凭什么定的 → `docs/pcb-routing-decisions-foc1503.md`（**决策记录，不是规范**；规范条文只在 references 里）
 

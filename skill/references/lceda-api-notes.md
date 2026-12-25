@@ -4,6 +4,23 @@
 > **怎么用**：这里记的是 4.1.128 上观察到的**行为与坑**，不是可照抄的调用签名；所有类名、方法名、参数顺序和枚举先跑 `lceda-pro doc api` / `lceda-pro doc format` 现查。能用 WishBoard IR/驱动完成的操作，不要手写 JS。
 > **案例数据不在这里**：示范板的坐标、实测数值和复现脚本见 `examples/usb_c_3v3_breakout/README.md`。
 
+## 0. 官方口径优先（写任何 JS 之前先看这一段）
+
+官方给 AI 的专用文档：`https://prodocs.easyeda.com/docs/cli-for-ai.md`（国内版同一 CLI，可执行名 `lceda-pro`）。它明确写了「文档可能落后于已安装客户端，`--help` 与 `doc api` / `doc format` 永远权威」<RichMediaReference>["https://prodocs.easyeda.com/docs/cli-for-ai.md"]</RichMediaReference>。本册记录的是我们踩到的补充细节；与官方冲突时以官方为准。
+
+官方硬约束（逐条都要遵守）：
+
+1. **`--timeout` 到期只停止等待，不中断代码**，迟到结果被丢弃；默认 60000 ms，上限 86400000。整板重排这类长作业必须显式放大超时，并按 `getAutoJobStatus` 轮询，不能把超时当成"引擎被杀"。
+2. `--code` 受操作系统命令行长度限制（Windows 约 32 KB），长脚本一律 `--code-file`。
+3. 路径统一用正斜杠 `/`；只写 `APP_PROJECT_DIR` 之内（`SYS_FileSystem` 有白名单）；`saveFileToFileSystem` 没有 force 参数，目标已存在时返回 `false` 且不写——重导前先 `deleteFileInFileSystem`。
+4. 引脚/焊盘坐标一律回读（`SCH_SourcePin.getGeometry()` / `getAllPinsByPrimitiveId`），禁止自算。
+5. 单次 `invoke` 批量 20–25 个器件，别把整板塞进一次调用。
+6. **四道屏障语义不同，不可混用**：`waitForPersistReady`（落盘，云工程返回 `notApplicable:true` 视为成功；`PERSIST_TIMEOUT` 可重试，上限 120000 ms）／`waitForAllDocsConsistent`（画布重建，非原理图编辑器激活时返回 `ok:false, timeout:false, durationMs≈0` = 不可用，不是超时）／`DMT_Project.waitForReady`（工程树）／`DMT_EditorControl.waitForDocumentReady`（页签）。官方明确：**不要用固定 sleep 顶替屏障**。
+7. 每步返回的 JSON 落盘留证；交付前检查 `ok` 且产物在磁盘存在。
+8. `.eprj3` 是双向同步目录：**不要直接读写工程文件**，磁盘改动会和编辑器竞争、可能损坏工程；走 API。仅当编辑器关闭或明确接受风险时才碰文件。
+9. CLI 开的会话 `session close --destroy`；用户开的会话不关。
+10. PowerShell 抓不到该程序 stdout：`& lceda-pro --help | Out-String` 或重定向到文件。
+
 ## 1. `invoke` 与写后屏障
 
 - `invoke` 的 JS 代码必须**顶层 `return`**；用 async IIFE 当表达式会拿到空 `value`。
@@ -36,7 +53,7 @@
 - **覆铜**：用 `pcb_PrimitivePour.create` 创建后必须调 `rebuildAllCopperRegions()` 并回读 `pours/poured_count` 再做 DRC。低密度双面板默认底层整面 GND + 顶层走线；顶层+底层都铺实心 GND 会让预览整板发红、顶层走线不可读；必须双面地时先确认预览可读并留 stitching。
 - **热焊盘**：用 `modify` 传 `heatWelding` 对象会被接受但**不持久化字段**。正确方式是取 primitive 的 async 句柄（`toAsync()`），用其状态设置接口设 `Divergent` 热焊盘并 `await done()`，再回读确认；具体字段名与签名查 `doc api`。
 - **位号渲染与自定义丝印（4.1.128）**：原生 `Designator` 属性在 `-90°` / `90°` / `180°` 等旋转器件上即使改 rotation 或回读正常，渲染仍可能侧向、倒置或压焊盘；稳妥做法是隐藏原生 `Designator`（`keyVisible=false, valueVisible=false`），再用 `pcb_PrimitiveString.create` 在丝印层写正立位号。`pcb_PrimitiveString` 不按文本去重，同名字符串（如两个 `M2`、两处 `1`）必须按文本全部清理旧串后重建，不能建 `Map` 只留一条。
-- **位号/字符串坐标语义不同**：原生 `Designator` 属性 `origin=LEFT_BOTTOM`，`x` 是左边界、`y` 是底部；而 `pcb_PrimitiveString.create` 常用 `origin=CENTER_MIDDLE`，`x/y` 是文字中心（`.epcb2` 的 `origin` 字段可回读）。按字符数估算文字宽度（ASCII≈`0.6×fontSize`，中文≈`1×fontSize`，再加描边）留边，改完放大看 `pcb.png`。离线布局检查 `wishboard lceda layout-check` 会检查丝印越板框、压焊盘与文字重叠。
+- **位号/字符串坐标语义不同**：原生 `Designator` 属性 `origin=LEFT_BOTTOM`，`x` 是左边界、`y` 是底部；而 `pcb_PrimitiveString.create` 常用 `origin=CENTER_MIDDLE`，`x/y` 是文字中心（`.epcb2` 的 `origin` 字段可回读）。按字符数估算文字宽度（ASCII≈`0.6×fontSize`，中文≈`1×fontSize`，再加描边）留边，改完放大看 `pcb.png`。离线布局检查 `wishboard lceda layout-check` 会检查丝印越板框、压焊盘与文字重叠，也会核对走线角度是否为 45° 整数倍（L6）。
 - **DRC 结果**：优先 `PCB_Drc.checkDetailed`（`includeGroups` 打开）返回 `state / totalCount / failedItems / violations / groups`；`failedItems > 0` 表示结果不完整，抛 `INCOMPLETE_RESULT` 必须按未通过处理（驱动会降级取 `getDrcResult()` 并标 `incomplete=true`）。不要用旧式严格布尔 `check(...)` 臆断通过。
 - **自动布线**：`startAutoRouting` 返回 jobId 只代表入队，之后轮询 `getAutoJobStatus`；超时/停滞调用 `cancelAutoJob`，取消会丢弃本次几何。作业完成后等 1.2s 再量测。`ULTRA_FAST` 忽略 `RoutingNets / cornerStyle / ignoreNets / layers` 等顶层字段，网络由 `engineConfig.classes` 与 `skipNets` 控制；`KEEP` 保留已有铜，`REMOVE` 推倒重布。调用与判定统一走 `wishboard lceda autoroute` / `wishboard lceda measure`，不要手写零散参数直调。
 - **导出取文件**：所有 PNG/PDF/STEP/网表落盘统一用 `sys_FileSystem.saveFileToFileSystem`（父目录先建）；`saveFile` 会弹保存框。Gerber 取回的是无扩展名 zip，保存时命名 `.zip`；默认交互式 BOM 体积很大，非必要不导。BOM 与坐标文件是带 BOM 的 UTF-16LE 制表符文本，不是普通逗号 CSV（`bom_summary.json` 已解析）。
